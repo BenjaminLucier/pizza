@@ -23,8 +23,8 @@ use crate::chain::{Chain, ChainInfo, Endpoints, Menus, Orders, Quote, Stores, Tr
 use crate::error::{Error, Result};
 use crate::http::Http;
 use crate::model::{
-    Address, Country, Menu, Order, Payment, Placed, Receipt, ServiceMethod, StoreSearch, Tracking,
-    digits,
+    Address, Country, Menu, Money, Order, Payment, Placed, Receipt, ServiceMethod, StoreSearch,
+    Tracking, digits,
 };
 use wire::{StoreLocator, TrackerHit, WireAmounts, WireLine, WireMenu, WireTracking};
 
@@ -61,6 +61,13 @@ impl Dominos {
         let referer = HeaderValue::from_str(&format!("https://{host}/en/pages/order/"))
             .expect("hosts are valid header values");
         headers.insert(REFERER, referer);
+        // Domino's routes an order to the store's own system by market; without this, every
+        // Canadian order fails with StoreConnectionError.
+        headers.insert(
+            "dpz-market",
+            HeaderValue::from_static(wire::market(country)),
+        );
+        headers.insert("dpz-language", HeaderValue::from_static("en"));
         let default_base = Url::parse(&format!("https://{host}/")).expect("hosts are valid");
         Ok(Self {
             http: Http::new(NAME, headers)?,
@@ -84,12 +91,7 @@ impl Dominos {
     }
 
     async fn get_tracker<T: serde::de::DeserializeOwned>(&self, url: Url) -> Result<T> {
-        let request = self
-            .http
-            .client()
-            .get(url)
-            .header("dpz-language", "en")
-            .header("dpz-market", wire::market(self.country));
+        let request = self.http.client().get(url);
         self.http.json(request).await
     }
 }
@@ -160,7 +162,10 @@ impl Orders for Dominos {
             lines: lines.into_iter().map(Into::into).collect(),
             discount: amounts.discount.abs(),
             delivery_fee: amounts.delivery_fee,
-            surcharge: amounts.surcharge,
+            // Domino's counts the delivery fee in its surcharge; show only what's beyond it.
+            surcharge: Money::from_cents(
+                (amounts.surcharge.cents() - amounts.delivery_fee.cents()).max(0),
+            ),
             tax: amounts.tax,
             total: amounts.customer,
             currency: self.country.currency(),

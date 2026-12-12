@@ -39,11 +39,8 @@ pub(crate) enum Error {
     #[error("the {chain} store is closed right now: order for later with --at, like --at 18:30")]
     StoreClosed { chain: &'static str },
 
-    /// The chain couldn't reach the store's own system, as happens while it's closed for the
-    /// night. Ordering for later doesn't help: the store prices the order itself.
-    #[error(
-        "{chain} couldn't reach the store's own system, which usually means it's closed: try again once it opens"
-    )]
+    /// The chain couldn't reach the store's own system, which prices and takes the order.
+    #[error("{chain} couldn't reach the store's own system: try again soon, or another store")]
     StoreUnreachable { chain: &'static str },
 
     /// An address, item, card or order was refused before anything was sent.

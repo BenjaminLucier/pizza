@@ -432,8 +432,7 @@ const BOOKKEEPING: &[&str] = &[
 /// What Domino's says when the store isn't taking orders for now.
 pub(super) const STORE_CLOSED: &str = "StoreClosed";
 
-/// What Domino's says when it can't reach the store's till, which prices the order in some
-/// countries (Canada does this; the US prices centrally).
+/// What Domino's says when it can't reach the store's own system.
 const STORE_UNREACHABLE: &str = "StoreConnectionError";
 
 /// Domino's answers refusals with HTTP 200, `Status: -1` and a list of codes.

@@ -1,7 +1,7 @@
 //! Domino's against a mock server that replays real responses (`tests/fixtures/dominos`).
 
 use serde_json::{Value, json};
-use wiremock::matchers::{body_partial_json, method, path, query_param};
+use wiremock::matchers::{body_partial_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 use super::Dominos;
@@ -18,12 +18,16 @@ fn fixture(name: &str) -> Value {
 }
 
 async fn mock() -> (MockServer, Dominos) {
+    mock_in(Country::UnitedStates).await
+}
+
+async fn mock_in(country: Country) -> (MockServer, Dominos) {
     let server = MockServer::start().await;
     let endpoints = Endpoints {
         api: Some(server.uri().parse().unwrap()),
         tracker: Some(format!("{}/tracker/", server.uri()).parse().unwrap()),
     };
-    let dominos = Dominos::new(Country::UnitedStates, &endpoints).unwrap();
+    let dominos = Dominos::new(country, &endpoints).unwrap();
     (server, dominos)
 }
 
@@ -183,6 +187,38 @@ async fn a_refusal_names_domino_s_codes_without_its_bookkeeping() {
         }
         other => panic!("expected a refusal, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn every_request_names_the_market_so_canadian_stores_can_be_reached() {
+    let (server, dominos) = mock_in(Country::Canada).await;
+    Mock::given(path("/power/price-order"))
+        .and(header("dpz-market", "CANADA"))
+        .and(body_partial_json(
+            json!({ "Order": { "SourceOrganizationURI": "order.dominos.ca" } }),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("price-order.json")))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    dominos.price(&order(ada())).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_delivery_fee_is_not_counted_again_as_a_surcharge() {
+    let (server, dominos) = mock().await;
+    let mut body = fixture("price-order.json");
+    body["Order"]["Amounts"]["DeliveryFee"] = json!(5.99);
+    body["Order"]["Amounts"]["Surcharge"] = json!(6.99);
+    Mock::given(path("/power/price-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(&server)
+        .await;
+
+    let quote = dominos.price(&order(ada())).await.unwrap();
+    assert_eq!(quote.receipt().delivery_fee, Money::from_cents(599));
+    assert_eq!(quote.receipt().surcharge, Money::from_cents(100));
 }
 
 #[tokio::test]
