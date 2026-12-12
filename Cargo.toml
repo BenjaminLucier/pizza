@@ -1,0 +1,56 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+repository = "https://github.com/BenjaminLucier/pizza"
+authors = ["Benjamin Lucier <benjaminlucier@gmail.com>"]
+
+[workspace.dependencies]
+pizza = { version = "0.1.0", path = "crates/pizza" }
+
+# rustls only, so the binary doesn't depend on the system's OpenSSL.
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+url = "2.5.8"
+
+anyhow = "1.0.104"
+clap = { version = "4.6.7", features = ["derive", "env"] }
+etcetera = "0.11.0"
+rpassword = "7.4.0"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+toml = "1.2.1"
+
+# dev-dependencies
+assert_cmd = "2.1.1"
+predicates = "3.1.3"
+tempfile = "3.27.0"
+wiremock = "0.6.5"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+rust_2018_idioms = { level = "warn", priority = -1 }
+# Published crates: every public item is documented and nothing is `pub` by accident.
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+allow_attributes_without_reason = "warn"
+# Flags nearly every getter and constructor; `#[must_use]` goes where dropping the value is a real
+# bug (builders, guards, `Result`-like types), by judgment, not by count.
+must_use_candidate = "allow"
+
+# The prebuilt binaries in GitHub Releases. Slower to build than `release`, so `cargo install` keeps
+# the default profile.
+[profile.dist]
+inherits = "release"
+lto = true
+codegen-units = 1
+strip = true
