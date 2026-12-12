@@ -205,6 +205,25 @@ async fn a_closed_store_is_its_own_error() {
     assert!(error.to_string().contains("--at"), "{error}");
 }
 
+#[tokio::test]
+async fn a_store_whose_till_is_offline_says_so_rather_than_closed() {
+    let (server, dominos) = mock().await;
+    let refusal = json!({
+        "Status": -1,
+        "Order": {
+            "Status": -1,
+            "StatusItems": [{ "Code": "StoreConnectionError" }, { "Code": "StoreClosed" }],
+        }
+    });
+    Mock::given(path("/power/price-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(refusal))
+        .mount(&server)
+        .await;
+
+    let error = dominos.price(&order(ada())).await.unwrap_err();
+    assert!(matches!(error, Error::StoreUnreachable { .. }), "{error:?}");
+}
+
 /// Domino's prices a carryout order for a closed store, then would refuse to place it.
 fn priced_while_closed() -> Value {
     let mut body = fixture("price-order.json");

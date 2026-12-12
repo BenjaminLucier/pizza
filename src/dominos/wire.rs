@@ -432,6 +432,10 @@ const BOOKKEEPING: &[&str] = &[
 /// What Domino's says when the store isn't taking orders for now.
 pub(super) const STORE_CLOSED: &str = "StoreClosed";
 
+/// What Domino's says when it can't reach the store's till, which prices the order in some
+/// countries (Canada does this; the US prices centrally).
+const STORE_UNREACHABLE: &str = "StoreConnectionError";
+
 /// Domino's answers refusals with HTTP 200, `Status: -1` and a list of codes.
 pub(super) fn check_status(body: &Value) -> Result<()> {
     let failed = |v: &Value| v.get("Status").and_then(Value::as_i64) == Some(-1);
@@ -443,6 +447,9 @@ pub(super) fn check_status(body: &Value) -> Result<()> {
     codes.extend(codes_in(order));
     codes.retain(|c| !BOOKKEEPING.contains(&c.as_str()));
     codes.dedup();
+    if codes.iter().any(|c| c == STORE_UNREACHABLE) {
+        return Err(Error::StoreUnreachable { chain: super::NAME });
+    }
     if codes.iter().any(|c| c == STORE_CLOSED) {
         return Err(Error::StoreClosed { chain: super::NAME });
     }
