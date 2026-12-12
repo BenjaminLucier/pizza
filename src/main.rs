@@ -1,0 +1,120 @@
+//! `pizza`: order pizza from your terminal.
+//!
+//! Commands ([`commands`]) are written once against the traits in [`chain`], and each pizza
+//! chain ([`dominos`], so far) implements them over its own API.
+
+mod chain;
+mod cli;
+mod commands;
+mod config;
+mod dominos;
+mod error;
+mod http;
+mod model;
+mod output;
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, bail};
+use clap::Parser;
+use url::Url;
+
+use crate::chain::{ChainId, Endpoints};
+use crate::cli::{Cli, Command, ConfigAction};
+use crate::config::Config;
+use crate::dominos::Dominos;
+use crate::model::Address;
+
+/// What every command needs besides the chain: the config file and the output mode.
+pub(crate) struct Ctx {
+    pub(crate) config: Config,
+    pub(crate) chain: ChainId,
+    pub(crate) json: bool,
+}
+
+impl Ctx {
+    /// The address from a flag, or the config file's.
+    pub(crate) fn address(&self, flag: Option<&str>) -> Result<Address> {
+        let text = flag
+            .or(self.config.address.as_deref())
+            .context("give an address, or set one in the config file (pizza config init)")?;
+        Ok(text.parse()?)
+    }
+
+    /// The store from a flag, or the config file's when it's for this chain.
+    pub(crate) fn store(&self, flag: Option<&str>) -> Option<String> {
+        let config_store = self
+            .config
+            .store
+            .as_deref()
+            .filter(|_| self.config.chain.unwrap_or_default() == self.chain);
+        flag.or(config_store).map(str::to_owned)
+    }
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    match run(Cli::parse()).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("pizza: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run(cli: Cli) -> Result<()> {
+    let config_path = Config::path(cli.global.config)?;
+    if let Command::Config { action } = &cli.command {
+        return config_command(action.as_ref(), &config_path);
+    }
+    let config = Config::load(&config_path)?;
+    let chain = cli.global.chain.or(config.chain).unwrap_or_default();
+    let country = cli.global.country.or(config.country).unwrap_or_default();
+    let endpoints = Endpoints {
+        api: cli.global.api_url.map(with_slash),
+        tracker: cli.global.tracker_url.map(with_slash),
+    };
+    let ctx = Ctx {
+        config,
+        chain,
+        json: cli.global.json,
+    };
+
+    // The one place that knows every chain. Everything after works with any of them.
+    match chain {
+        ChainId::Dominos => {
+            let dominos = Dominos::new(country, &endpoints)?;
+            commands::run(&dominos, &ctx, cli.command).await
+        }
+    }
+}
+
+fn with_slash(mut url: Url) -> Url {
+    if !url.path().ends_with('/') {
+        let path = format!("{}/", url.path());
+        url.set_path(&path);
+    }
+    url
+}
+
+fn config_command(action: Option<&ConfigAction>, path: &Path) -> Result<()> {
+    match action {
+        None | Some(ConfigAction::Path) => println!("{}", path.display()),
+        Some(ConfigAction::Show) => print!("{}", toml::to_string_pretty(&Config::load(path)?)?),
+        Some(ConfigAction::Init) => {
+            if path.exists() {
+                bail!("{} already exists", path.display());
+            }
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir)
+                    .with_context(|| format!("creating {}", dir.display()))?;
+            }
+            std::fs::write(path, config::TEMPLATE)
+                .with_context(|| format!("writing {}", path.display()))?;
+            println!("wrote {}: fill in your details", path.display());
+        }
+    }
+    Ok(())
+}

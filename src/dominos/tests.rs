@@ -1,0 +1,302 @@
+//! Domino's against a mock server that replays real responses (`tests/fixtures/dominos`).
+
+use serde_json::{Value, json};
+use wiremock::matchers::{body_partial_json, method, path, query_param};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+use super::Dominos;
+use crate::chain::{Endpoints, Menus, Orders, Quote, Stores, Tracker};
+use crate::error::Error;
+use crate::model::{Address, Card, Country, Customer, Money, Order, Payment, ServiceMethod, Stage};
+
+fn fixture(name: &str) -> Value {
+    let path = format!(
+        "{}/tests/fixtures/dominos/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+async fn mock() -> (MockServer, Dominos) {
+    let server = MockServer::start().await;
+    let endpoints = Endpoints {
+        api: Some(server.uri().parse().unwrap()),
+        tracker: Some(format!("{}/tracker/", server.uri()).parse().unwrap()),
+    };
+    let dominos = Dominos::new(Country::UnitedStates, &endpoints).unwrap();
+    (server, dominos)
+}
+
+fn order(customer: Customer) -> Order {
+    Order {
+        store_id: "7764".into(),
+        service_method: ServiceMethod::Carryout,
+        address: "222 2nd St, San Francisco, CA 94105"
+            .parse::<Address>()
+            .unwrap(),
+        customer,
+        items: vec!["14SCREEN,P=extra@left".parse().unwrap()],
+        coupons: Vec::new(),
+        instructions: String::new(),
+    }
+}
+
+fn ada() -> Customer {
+    Customer::new("Ada Lovelace", "ada@example.com", "(415) 555-0100")
+}
+
+async fn mount_price(server: &MockServer) {
+    Mock::given(path("/power/price-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("price-order.json")))
+        .mount(server)
+        .await;
+}
+
+fn sent_to(requests: &[Request], route: &str) -> Option<Value> {
+    let request = requests.iter().find(|r| r.url.path() == route)?;
+    Some(serde_json::from_slice(&request.body).unwrap())
+}
+
+#[tokio::test]
+async fn finds_stores_and_normalizes_the_address() {
+    let (server, dominos) = mock().await;
+    Mock::given(method("GET"))
+        .and(path("/power/store-locator"))
+        .and(query_param("s", "222 2nd St"))
+        .and(query_param("c", "San Francisco, CA 94105"))
+        .and(query_param("type", "Delivery"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("store-locator.json")))
+        .mount(&server)
+        .await;
+
+    let address: Address = "222 2nd St, San Francisco, CA 94105".parse().unwrap();
+    let search = dominos
+        .find_stores(&address, ServiceMethod::Delivery)
+        .await
+        .unwrap();
+
+    assert_eq!(search.address.postal_code, "94105-3106");
+    assert_eq!(search.stores.len(), 15);
+    let nearest = &search.stores[0];
+    assert_eq!(nearest.id, "7764");
+    assert!(nearest.open);
+    assert!(nearest.wait.is_some());
+    assert_eq!(nearest.address, "728 Geary St., San Francisco, CA 94109");
+}
+
+#[tokio::test]
+async fn refuses_store_ids_that_would_change_the_url() {
+    let (server, dominos) = mock().await;
+    assert!(matches!(
+        dominos.menu("../../evil").await,
+        Err(Error::Invalid(_))
+    ));
+    let mut sneaky = order(ada());
+    sneaky.store_id = "7764/../x".into();
+    assert!(matches!(
+        dominos.price(&sneaky).await,
+        Err(Error::Invalid(_))
+    ));
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn reads_the_menu_into_items_toppings_and_coupons() {
+    let (server, dominos) = mock().await;
+    Mock::given(path("/power/store/7764/menu"))
+        .and(query_param("structured", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("menu.json")))
+        .mount(&server)
+        .await;
+
+    let menu = dominos.menu("7764").await.unwrap();
+    let large = menu.item("14screen").unwrap();
+    assert_eq!(large.code, "14SCREEN");
+    assert!(large.price > Money::ZERO);
+    assert!(
+        menu.search("large hand tossed")
+            .iter()
+            .any(|i| i.code == "14SCREEN")
+    );
+    let toppings = menu.toppings_for(large);
+    assert!(
+        toppings
+            .iter()
+            .any(|t| t.code == "P" && t.name == "Pepperoni")
+    );
+    assert_ne!(menu.coupons.len(), 0, "the fixture menu has coupons");
+}
+
+#[tokio::test]
+async fn prices_an_order_with_the_payload_domino_s_expects() {
+    let (server, dominos) = mock().await;
+    Mock::given(method("POST"))
+        .and(path("/power/price-order"))
+        .and(body_partial_json(json!({ "Order": {
+            "StoreID": "7764",
+            "ServiceMethod": "Carryout",
+            "Phone": "4155550100",
+            "FirstName": "Ada",
+            "SourceOrganizationURI": "order.dominos.com",
+            "Products": [{ "Code": "14SCREEN", "Qty": 1, "Options": { "P": { "1/2": "1.5" } } }],
+        }})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("price-order.json")))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let quote = dominos.price(&order(ada())).await.unwrap();
+    let receipt = quote.receipt();
+    assert_eq!(receipt.total, Money::from_cents(2171));
+    assert_eq!(receipt.tax, Money::from_cents(172));
+    assert_eq!(receipt.currency, "USD");
+    assert_eq!(receipt.lines[0].name, "Large (14\") Hand Tossed Pizza");
+    assert_eq!(receipt.estimated_wait_minutes.as_deref(), Some("10-20"));
+}
+
+#[tokio::test]
+async fn a_refusal_names_domino_s_codes() {
+    let (server, dominos) = mock().await;
+    let refusal = json!({
+        "Status": -1,
+        "StatusItems": [{ "Code": "Failure" }],
+        "Order": { "Status": -1, "StatusItems": [{ "Code": "StoreClosed" }], "Products": [] }
+    });
+    Mock::given(path("/power/price-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(refusal))
+        .mount(&server)
+        .await;
+
+    match dominos.price(&order(ada())).await {
+        Err(Error::Rejected { chain, codes }) => {
+            assert_eq!(chain, "Domino's");
+            assert_eq!(codes, ["StoreClosed"]);
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn checks_the_order_before_sending_anything() {
+    let (server, dominos) = mock().await;
+    let mut empty = order(ada());
+    empty.items.clear();
+    assert!(matches!(
+        dominos.price(&empty).await,
+        Err(Error::Invalid(_))
+    ));
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn places_exactly_the_priced_order_with_a_card_and_tip() {
+    let (server, dominos) = mock().await;
+    mount_price(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/power/place-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "Status": 0,
+            "Order": { "Status": 0, "OrderID": "ExampleOrderId00001", "EstimatedWaitMinutes": "10-20" }
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let mut quote = dominos.price(&order(ada())).await.unwrap();
+    // The fixture was priced without a customer; fill in what placing needs.
+    for (key, value) in [
+        ("FirstName", "Ada"),
+        ("LastName", "Lovelace"),
+        ("Phone", "4155550100"),
+    ] {
+        quote.order[key] = value.into();
+    }
+    let card = Card::new("4111 1111 1111 1111", "12/30", "123", "94105").unwrap();
+    let payment = Payment::Card(card.with_tip(Money::from_cents(500)));
+    let placed = dominos.place(&quote, &payment).await.unwrap();
+    assert_eq!(placed.order_id, "ExampleOrderId00001");
+    assert_eq!(placed.total, Money::from_cents(2671));
+
+    let sent = sent_to(
+        &server.received_requests().await.unwrap(),
+        "/power/place-order",
+    )
+    .unwrap();
+    let paid = &sent["Order"]["Payments"][0];
+    assert_eq!(paid["Type"], "CreditCard");
+    assert_eq!(paid["CardType"], "VISA");
+    assert_eq!(paid["Expiration"], "1230");
+    assert_eq!(paid["Amount"], 26.71);
+    assert_eq!(paid["TipAmount"], 5.0);
+    // The priced order goes back untouched apart from the payment.
+    assert_eq!(
+        sent["Order"]["Amounts"],
+        fixture("price-order.json")["Order"]["Amounts"]
+    );
+}
+
+#[tokio::test]
+async fn will_not_place_without_a_name_and_phone() {
+    let (server, dominos) = mock().await;
+    mount_price(&server).await;
+    // The recorded price response has no customer in it.
+    let quote = dominos.price(&order(ada())).await.unwrap();
+    let error = dominos.place(&quote, &Payment::Cash).await.unwrap_err();
+    assert!(error.to_string().contains("first name"), "{error}");
+    let requests = server.received_requests().await.unwrap();
+    assert!(sent_to(&requests, "/power/place-order").is_none());
+}
+
+#[tokio::test]
+async fn tracks_orders_by_phone() {
+    let (server, dominos) = mock().await;
+    Mock::given(path("/tracker/v2/orders"))
+        .and(query_param("phonenumber", "4155550100"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            { "Actions": { "Track": "orders/7764/2026-12-11/42" } }
+        ])))
+        .mount(&server)
+        .await;
+    Mock::given(path("/tracker/orders/7764/2026-12-11/42"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "StoreID": "7764",
+            "OrderStatus": "Bake",
+            "OrderDescription": "1 Large (14\") Hand Tossed Pizza",
+            "DriverName": null
+        })))
+        .mount(&server)
+        .await;
+
+    let orders = dominos.track("415-555-0100").await.unwrap();
+    assert_eq!(orders[0].status, "Bake");
+    assert_eq!(orders[0].stage, Some(Stage::Baking));
+    assert_eq!(orders[0].driver, None);
+}
+
+#[tokio::test]
+async fn the_tracker_cannot_send_requests_elsewhere() {
+    let (server, dominos) = mock().await;
+    Mock::given(path("/tracker/v2/orders"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            { "Actions": { "Track": "https://example.com/steal" } }
+        ])))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        dominos.track("4155550100").await,
+        Err(Error::Invalid(_))
+    ));
+}
+
+#[tokio::test]
+async fn no_tracked_orders_is_not_found() {
+    let (server, dominos) = mock().await;
+    Mock::given(path("/tracker/v2/orders"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([])))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        dominos.track("4155550100").await,
+        Err(Error::NotFound(_))
+    ));
+}

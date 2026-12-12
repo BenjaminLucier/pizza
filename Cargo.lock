@@ -968,29 +968,17 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 name = "pizza"
 version = "0.1.0"
 dependencies = [
- "reqwest",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "url",
- "wiremock",
-]
-
-[[package]]
-name = "pizza-cli"
-version = "0.1.0"
-dependencies = [
  "anyhow",
  "assert_cmd",
  "clap",
  "etcetera",
- "pizza",
  "predicates",
+ "reqwest",
  "rpassword",
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror",
  "tokio",
  "toml",
  "url",
