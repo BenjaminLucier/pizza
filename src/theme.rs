@@ -8,7 +8,7 @@
 use anstyle::{AnsiColor, Effects, Style};
 
 /// The thing that matters on screen: a title, the current item, a spinner, a store or item code.
-pub(crate) const ACCENT: Style = AnsiColor::Magenta.on_default();
+pub(crate) const ACCENT: Style = AnsiColor::Blue.on_default();
 /// Passed, done, available: a store that's open, an order that's on its way.
 pub(crate) const GOOD: Style = AnsiColor::Green.on_default();
 /// Needs a look, held: a store that's closed, a note from the store.
@@ -21,6 +21,10 @@ pub(crate) const INFO: Style = AnsiColor::Cyan.on_default();
 pub(crate) const MUTED: Style = Style::new().dimmed();
 /// Headings, table headers and a receipt's total.
 pub(crate) const HEADING: Style = Style::new().bold();
+/// The highlighted option in a menu, after [`MARKER`]. Never reverse video or a background.
+pub(crate) const SELECTED: Style = ACCENT.bold();
+/// Before the highlighted option; inquire indents the other options as far.
+pub(crate) const MARKER: &str = "▸ ";
 
 /// `text` in `style`, for `format!` and table cells.
 pub(crate) fn paint(style: Style, text: impl std::fmt::Display) -> String {
@@ -47,7 +51,7 @@ pub(crate) const fn clap_styles() -> clap::builder::Styles {
 
 /// A spinner with a message: `ProgressBar::new_spinner().with_style(theme::spinner())`.
 pub(crate) fn spinner() -> indicatif::ProgressStyle {
-    indicatif::ProgressStyle::with_template("{spinner:.magenta} {msg} {elapsed:.dim}")
+    indicatif::ProgressStyle::with_template("{spinner:.blue} {msg} {elapsed:.dim}")
         .expect("the spinner template is valid")
 }
 
@@ -55,9 +59,9 @@ pub(crate) fn spinner() -> indicatif::ProgressStyle {
 
 /// Menus in the theme's roles: `Select::new(..).with_render_config(theme::prompt())`.
 ///
-/// inquire has bold and italic but no dim or reverse, so what would be `MUTED` is plain and the
-/// highlighted option is `ACCENT`. Under `NO_COLOR` only the effects are kept: inquire writes
-/// through crossterm, not anstream.
+/// inquire has bold and italic but no dim, so what would be `MUTED` is plain. The highlighted
+/// option is `SELECTED` after [`MARKER`]. Under `NO_COLOR` only the effects are kept: inquire
+/// writes through crossterm, not anstream.
 pub(crate) fn prompt() -> inquire::ui::RenderConfig<'static> {
     use inquire::ui::{ErrorMessageRenderConfig, RenderConfig, Styled};
 
@@ -69,9 +73,9 @@ pub(crate) fn prompt() -> inquire::ui::RenderConfig<'static> {
     config.help_message = sheet(INFO);
     config.answer = sheet(INFO);
     config.canceled_prompt_indicator = styled("cancelled", WARN);
-    config.highlighted_option_prefix = styled("›", ACCENT);
+    config.highlighted_option_prefix = styled(MARKER.trim_end(), ACCENT);
     config.selected_checkbox = styled("[x]", GOOD);
-    config.selected_option = Some(sheet(ACCENT));
+    config.selected_option = Some(sheet(SELECTED));
     config.error_message = ErrorMessageRenderConfig::empty()
         .with_prefix(styled("✗", BAD))
         .with_message(sheet(BAD));
@@ -138,6 +142,8 @@ mod tests {
         assert_eq!(sheet(BAD).fg, Some(Color::DarkRed));
         assert!(sheet(BAD).att.contains(Attributes::BOLD));
         assert_eq!(sheet(MUTED).fg, None);
+        assert_eq!(sheet(SELECTED).fg, Some(Color::DarkBlue));
+        assert!(sheet(SELECTED).att.contains(Attributes::BOLD));
     }
 
     #[test]
