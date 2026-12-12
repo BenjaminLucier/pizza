@@ -164,13 +164,19 @@ impl Orders for Dominos {
             tax: amounts.tax,
             total: amounts.customer,
             currency: self.country.currency(),
+            // A wait only means something for an order wanted now.
             estimated_wait_minutes: priced
                 .get("EstimatedWaitMinutes")
+                .filter(|_| order.at.is_none())
                 .and_then(Value::as_str)
                 .filter(|w| !w.is_empty())
                 .map(str::to_owned),
             notes: wire::notes(&body),
         };
+        // Domino's prices an order for a closed store, then refuses to place it.
+        if order.at.is_none() && receipt.notes.iter().any(|n| n == wire::STORE_CLOSED) {
+            return Err(Error::StoreClosed { chain: NAME });
+        }
         Ok(DominosQuote {
             receipt,
             order: priced,

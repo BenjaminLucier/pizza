@@ -95,6 +95,8 @@ pizza order --item 14SCREEN,P                          # price it: nothing is or
 pizza order --item 14SCREEN,P --place --pay cash       # order it
 pizza order --item 14SCREEN,P --place --pay card --tip 5
 pizza order --carryout --store 7764 --item B16PBIT     # pick it up
+pizza order --item 14SCREEN,P --at 18:30               # for later today
+pizza order --item 14SCREEN,P --at '2026-12-24 18:30'  # or another day
 ```
 
 Each `--item` is a menu code, an optional quantity, and toppings:
@@ -115,6 +117,9 @@ So `'14SCREEN*2,P=extra,M@left,C=light'` is two large hand-tossed pizzas with ex
 mushrooms on the left half and light cheese. Quote it, so the shell leaves `*` alone. Codes are
 the chain's own; the syntax is the same for every chain. Repeat `--item` for more things, add
 `--coupon CODE` for deals, and `--notes` for the driver.
+
+`--at` orders for later, in the store's local time, and works while the store is closed. Without
+it, a closed store is refused, and the nearest store that's open now is picked.
 
 Placing an order asks you to type `yes` after showing the total. From a script, where there's no
 one to ask, pass `--yes`.

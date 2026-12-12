@@ -114,6 +114,10 @@ pub(crate) struct OrderArgs {
     /// Notes for the driver.
     #[arg(long, value_name = "TEXT")]
     pub(crate) notes: Option<String>,
+    /// Order for later, in the store's local time: HH:MM for today, or YYYY-MM-DD HH:MM.
+    /// Works while the store is closed.
+    #[arg(long, value_name = "TIME", value_parser = parse_at)]
+    pub(crate) at: Option<jiff::civil::DateTime>,
     /// Actually order it. Without this, the order is only priced.
     #[arg(long)]
     pub(crate) place: bool,
@@ -126,6 +130,18 @@ pub(crate) struct OrderArgs {
     /// Don't ask before ordering. Without a terminal to ask on, --yes is required.
     #[arg(long, short, requires = "place")]
     pub(crate) yes: bool,
+}
+
+/// Reads `--at`: a time today, or a date and time.
+fn parse_at(text: &str) -> Result<jiff::civil::DateTime, String> {
+    let text = text.trim();
+    if let Ok(at) = text.parse::<jiff::civil::DateTime>() {
+        return Ok(at);
+    }
+    let time: jiff::civil::Time = text.parse().map_err(|_| {
+        format!("'{text}' isn't a time: use HH:MM, like 18:30, or 2026-12-24 18:30")
+    })?;
+    Ok(jiff::ZonedDateTime::now().date().to_datetime(time))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -153,5 +169,15 @@ mod tests {
     #[test]
     fn the_command_line_is_well_formed() {
         super::Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn at_takes_a_time_today_or_a_date_and_time() {
+        let today = jiff::ZonedDateTime::now().date();
+        assert_eq!(super::parse_at("18:30"), Ok(today.at(18, 30, 0, 0)));
+        let christmas_eve = jiff::civil::date(2026, 12, 24).at(18, 30, 0, 0);
+        assert_eq!(super::parse_at("2026-12-24 18:30"), Ok(christmas_eve));
+        assert_eq!(super::parse_at("2026-12-24T18:30"), Ok(christmas_eve));
+        assert!(super::parse_at("half six").unwrap_err().contains("HH:MM"));
     }
 }

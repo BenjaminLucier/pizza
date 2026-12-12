@@ -38,6 +38,7 @@ fn order(customer: Customer) -> Order {
         items: vec!["14SCREEN,P=extra@left".parse().unwrap()],
         coupons: Vec::new(),
         instructions: String::new(),
+        at: None,
     }
 }
 
@@ -155,12 +156,20 @@ async fn prices_an_order_with_the_payload_domino_s_expects() {
 }
 
 #[tokio::test]
-async fn a_refusal_names_domino_s_codes() {
+async fn a_refusal_names_domino_s_codes_without_its_bookkeeping() {
     let (server, dominos) = mock().await;
     let refusal = json!({
         "Status": -1,
         "StatusItems": [{ "Code": "Failure" }],
-        "Order": { "Status": -1, "StatusItems": [{ "Code": "StoreClosed" }], "Products": [] }
+        "Order": {
+            "Status": -1,
+            "StatusItems": [
+                { "Code": "AutoAddedOrderId" },
+                { "Code": "PriceInformationRemoved" },
+                { "Code": "ServiceMethodNotAllowed" },
+            ],
+            "Products": [],
+        }
     });
     Mock::given(path("/power/price-order"))
         .respond_with(ResponseTemplate::new(200).set_body_json(refusal))
@@ -170,10 +179,65 @@ async fn a_refusal_names_domino_s_codes() {
     match dominos.price(&order(ada())).await {
         Err(Error::Rejected { chain, codes }) => {
             assert_eq!(chain, "Domino's");
-            assert_eq!(codes, ["StoreClosed"]);
+            assert_eq!(codes, ["ServiceMethodNotAllowed"]);
         }
         other => panic!("expected a refusal, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn a_closed_store_is_its_own_error() {
+    let (server, dominos) = mock().await;
+    let refusal = json!({
+        "Status": -1,
+        "Order": {
+            "Status": -1,
+            "StatusItems": [{ "Code": "ServiceMethodNotAllowed" }, { "Code": "StoreClosed" }],
+        }
+    });
+    Mock::given(path("/power/price-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(refusal))
+        .mount(&server)
+        .await;
+
+    let error = dominos.price(&order(ada())).await.unwrap_err();
+    assert!(matches!(error, Error::StoreClosed { .. }), "{error:?}");
+    assert!(error.to_string().contains("--at"), "{error}");
+}
+
+/// Domino's prices a carryout order for a closed store, then would refuse to place it.
+fn priced_while_closed() -> Value {
+    let mut body = fixture("price-order.json");
+    body["Order"]["StatusItems"] =
+        json!([{ "Code": "AutoAddedOrderId" }, { "Code": "StoreClosed" }]);
+    body
+}
+
+#[tokio::test]
+async fn priced_while_closed_is_refused_unless_it_is_for_later() {
+    let (server, dominos) = mock().await;
+    Mock::given(path("/power/price-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(priced_while_closed()))
+        .mount(&server)
+        .await;
+
+    let now = dominos.price(&order(ada())).await;
+    assert!(matches!(now, Err(Error::StoreClosed { .. })), "{now:?}");
+
+    let mut later = order(ada());
+    later.at = Some(jiff::civil::date(2026, 12, 24).at(18, 30, 0, 0));
+    let quote = dominos.price(&later).await.unwrap();
+    assert_eq!(quote.receipt().total, Money::from_cents(2171));
+    assert!(quote.receipt().notes.contains(&"StoreClosed".to_owned()));
+
+    let requests = server.received_requests().await.unwrap();
+    let sent = sent_to(&requests, "/power/price-order").unwrap();
+    assert!(
+        sent["Order"].get("FutureOrderTime").is_none(),
+        "the first was for now"
+    );
+    let sent: Value = requests.last().unwrap().body_json().unwrap();
+    assert_eq!(sent["Order"]["FutureOrderTime"], "2026-12-24 18:30:00");
 }
 
 #[tokio::test]

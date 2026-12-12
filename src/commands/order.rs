@@ -28,11 +28,16 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         (store, address)
     } else {
         let search = chain.find_stores(&address, method).await?;
+        // For later, the nearest store will do: Domino's says if it isn't open then.
         let store = search
             .stores
             .iter()
-            .find(|s| s.open)
-            .context("no store near that address is taking orders right now")?;
+            .find(|s| s.open || args.at.is_some())
+            .context(if args.at.is_some() {
+                "no store near that address"
+            } else {
+                "no store near that address is taking orders right now: order for later with --at"
+            })?;
         if !ctx.json {
             eprintln!(
                 "Ordering from {} store {} ({})",
@@ -53,6 +58,7 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         items: args.items,
         coupons: args.coupons,
         instructions: args.notes.unwrap_or_default(),
+        at: args.at,
     };
 
     let quote = chain.price(&order).await?;
@@ -91,8 +97,12 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
             Payment::Card(card) => format!("{} ending {}", card.brand().as_str(), card.last_four()),
             Payment::Cash => "cash".into(),
         };
+        let when = match order.at {
+            Some(at) => format!(", for {}", at.strftime("%a %b %-d at %H:%M")),
+            None => String::new(),
+        };
         confirm(&format!(
-            "Order this from {} for {total} {} ({how})?",
+            "Order this from {} for {total} {} ({how}{when})?",
             chain.info().name,
             receipt.currency
         ))?;

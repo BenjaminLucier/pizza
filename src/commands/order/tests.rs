@@ -24,6 +24,8 @@ use crate::model::{
 struct FakeChain {
     priced: RefCell<Vec<Order>>,
     placed: RefCell<Vec<(u32, Money)>>,
+    /// Whether the nearest store is closed, with an open one further away.
+    closed_nearest: bool,
 }
 
 struct FakeQuote {
@@ -52,17 +54,21 @@ impl Chain for FakeChain {
 
 impl Stores for FakeChain {
     async fn find_stores(&self, near: &Address, _method: ServiceMethod) -> Result<StoreSearch> {
-        let store = Store {
-            id: "1".into(),
-            address: "1 Main St".into(),
+        let store = |id: &str, open| Store {
+            id: id.into(),
+            address: format!("{id} Main St"),
             phone: String::new(),
-            open: true,
+            open,
             distance: Some(0.5),
             wait: None,
         };
+        let mut stores = vec![store("1", true)];
+        if self.closed_nearest {
+            stores.insert(0, store("0", false));
+        }
         Ok(StoreSearch {
             address: near.clone(),
-            stores: vec![store],
+            stores,
         })
     }
 }
@@ -127,6 +133,7 @@ fn args(place: bool) -> OrderArgs {
         email: None,
         phone: None,
         notes: None,
+        at: None,
         place,
         pay: place.then_some(Pay::Cash),
         tip: None,
@@ -151,6 +158,23 @@ async fn the_nearest_open_store_and_the_config_details_fill_in_the_order() {
     assert_eq!(order.address.city, "San Francisco");
     assert_eq!(order.customer.last_name, "Lovelace");
     assert_eq!(order.items[0].quantity, 2);
+}
+
+#[tokio::test]
+async fn now_skips_a_closed_store_and_later_takes_the_nearest() {
+    let chain = FakeChain {
+        closed_nearest: true,
+        ..FakeChain::default()
+    };
+    run(&chain, &ctx(), args(false)).await.unwrap();
+    let mut later = args(false);
+    later.at = Some(jiff::civil::date(2026, 12, 24).at(18, 30, 0, 0));
+    run(&chain, &ctx(), later).await.unwrap();
+
+    let priced = chain.priced.borrow();
+    assert_eq!((priced[0].store_id.as_str(), priced[0].at), ("1", None));
+    assert_eq!(priced[1].store_id, "0");
+    assert!(priced[1].at.is_some());
 }
 
 #[tokio::test]

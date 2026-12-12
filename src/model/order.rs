@@ -194,6 +194,8 @@ pub(crate) struct Order {
     pub(crate) coupons: Vec<String>,
     /// Notes for the driver.
     pub(crate) instructions: String,
+    /// When it's wanted, in the store's local time. `None` means as soon as possible.
+    pub(crate) at: Option<jiff::civil::DateTime>,
 }
 
 impl Order {

@@ -368,7 +368,7 @@ pub(super) fn order(order: &Order, host: &str) -> Value {
         .map(|(i, code)| json!({ "Code": code, "Qty": 1, "ID": i + 1 }))
         .collect();
     let customer = &order.customer;
-    json!({
+    let mut wire = json!({
         "Order": {
             "Address": address,
             "Coupons": coupons,
@@ -395,7 +395,12 @@ pub(super) fn order(order: &Order, host: &str) -> Value {
             "Partners": {},
             "metaData": { "calculateNutrition": true, "contactless": true },
         }
-    })
+    });
+    if let Some(at) = order.at {
+        // The store's local time; Domino's rejects a time the store isn't open for.
+        wire["Order"]["FutureOrderTime"] = at.strftime("%Y-%m-%d %H:%M:%S").to_string().into();
+    }
+    wire
 }
 
 /// A payment as Domino's place-order endpoint takes it.
@@ -415,6 +420,18 @@ pub(super) fn payment(payment: &Payment, total: Money) -> Value {
     }
 }
 
+/// Codes Domino's attaches to nearly every answer that say nothing about the order: its own
+/// bookkeeping, and the generic outcome that `Status` already gives.
+const BOOKKEEPING: &[&str] = &[
+    "Failure",
+    "Warning",
+    "AutoAddedOrderId",
+    "PriceInformationRemoved",
+];
+
+/// What Domino's says when the store isn't taking orders for now.
+pub(super) const STORE_CLOSED: &str = "StoreClosed";
+
 /// Domino's answers refusals with HTTP 200, `Status: -1` and a list of codes.
 pub(super) fn check_status(body: &Value) -> Result<()> {
     let failed = |v: &Value| v.get("Status").and_then(Value::as_i64) == Some(-1);
@@ -424,8 +441,11 @@ pub(super) fn check_status(body: &Value) -> Result<()> {
     }
     let mut codes = codes_in(body);
     codes.extend(codes_in(order));
-    codes.retain(|c| c != "Failure" && c != "Warning");
+    codes.retain(|c| !BOOKKEEPING.contains(&c.as_str()));
     codes.dedup();
+    if codes.iter().any(|c| c == STORE_CLOSED) {
+        return Err(Error::StoreClosed { chain: super::NAME });
+    }
     if codes.is_empty() {
         codes.push("Failure".into());
     }
@@ -441,7 +461,7 @@ pub(super) fn notes(body: &Value) -> Vec<String> {
     if let Some(order) = body.get("Order") {
         found.extend(codes_in(order));
     }
-    found.retain(|c| c != "Warning" && c != "AutoAddedOrderId");
+    found.retain(|c| !BOOKKEEPING.contains(&c.as_str()));
     found.dedup();
     found
 }
