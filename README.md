@@ -1,6 +1,6 @@
 # pizza
 
-Order Domino's pizza from the command line, or from Rust.
+Order pizza from your terminal.
 
 ```console
 $ pizza order --item '14SCREEN*2,P=extra,M@left' --item B16PBIT
@@ -8,57 +8,178 @@ $ pizza order --item '14SCREEN*2,P=extra,M@left' --item B16PBIT
    1 × 16-Piece Parmesan Bread Bites                6.99
                                             Tax     4.91
                                     Total (USD)    61.88
-  Ready in about 12-22 minutes.
+  Ready in about 9-19 minutes.
 
 Nothing was ordered. Add --place --pay cash|card to order it.
 ```
 
-Domino's has no public API, but its website runs on one. This repository wraps it twice:
+`pizza` covers the whole trip: find a store, read its menu, build an order with your toppings,
+price it, place it with cash or a card, and follow it to your door. It's one interface for
+ordering pizza from the command line, whichever chain makes it. Domino's (in the United States
+and Canada) is the first chain, and adding others is [what it's built for](#more-chains).
 
-| Crate | What it is |
-|---|---|
-| [`pizza-cli`](crates/pizza-cli) | The `pizza` command: find stores, search menus, price and place orders, track them. |
-| [`pizza`](crates/pizza) | The Rust library underneath, for building your own pizza-ordering thing. |
+> [!WARNING]
+> **`pizza order --place` orders real food** and, with `--pay card`, charges your card. Without
+> `--place`, `pizza order` only shows you the price.
 
-It covers the United States and Canada, cash and card, delivery and carryout, toppings by the half,
-coupons, and the order tracker.
+## Install
 
-## Quick start
+Not released yet. From a clone of this repository, with Rust 1.88 or later:
 
 ```sh
-cargo install --path crates/pizza-cli    # not on crates.io yet
-pizza config init                        # your name, phone and address, once
-pizza stores                             # what's near you
-pizza menu pepperoni                     # what's on it
-pizza order --item 14SCREEN,P            # the price; nothing is ordered
-pizza order --item 14SCREEN,P --place --pay cash
-pizza track
+cargo install --locked --path .
 ```
 
-The [CLI's README](crates/pizza-cli/README.md) has the full tour, including the item syntax
-(`14SCREEN*2,P=extra,M@left`), card payments and `--json` for scripts. The
-[library's README](crates/pizza/README.md) shows the Rust API.
+Once it's released:
 
-## Careful: it orders real pizza
+- **macOS and Linux**, with [Homebrew](https://brew.sh): `brew install BenjaminLucier/tap/pizza`
+- **Windows**, in PowerShell:
+  `irm https://github.com/BenjaminLucier/pizza/releases/latest/download/install.ps1 | iex`
+- **With Rust**: `cargo install --locked pizza`, or `cargo binstall pizza` for a prebuilt binary
 
-Only `pizza order --place` (or `Client::place` in the library) orders anything, and the CLI makes
-you type `yes` after showing the total. Card details are read at a hidden prompt, checked before
-they're sent, and never stored or logged; there is no flag for them, so they never land in shell
-history. See [SECURITY.md](SECURITY.md).
+## Set up once
 
-## Unofficial
+Your name, phone and address go on every order. Put them in the config file so you don't have to
+type them:
 
-Not made by or affiliated with Domino's. The API this uses is undocumented and can change without
-notice; when it does, things fail with an error rather than guessing. Orders are real orders under
-Domino's terms, at your local store's prices.
+```sh
+pizza config init     # writes a commented config file and prints its path
+```
 
-Credit to [node-dominos-pizza-api](https://github.com/RIAEvangelist/node-dominos-pizza-api) and
-[pizzapi](https://github.com/ggrammar/pizzapi) (both MIT), whose work mapped out this API.
+```toml
+name = "Ada Lovelace"
+email = "ada@example.com"
+phone = "415-555-0100"
+address = "222 2nd St, San Francisco, CA 94105"
+chain = "dominos"
+country = "us"        # or "ca"
+store = "7764"        # optional: a store of that chain; without it, the nearest open one
+```
+
+`pizza config show` prints what the commands will use. Flags win over the file, and
+`PIZZA_NAME`, `PIZZA_EMAIL`, `PIZZA_PHONE`, `PIZZA_CHAIN`, `PIZZA_COUNTRY` and `PIZZA_CONFIG` work
+too.
+
+## Use
+
+### Find a store
+
+```console
+$ pizza stores "222 2nd St, San Francisco, CA 94105"
+Domino's stores near 222 2ND ST, SAN FRANCISCO, CA 94105-3106 (delivery):
+  7764   open       18-33 min   1.0 mi  728 Geary St., San Francisco, CA 94109
+  8134   open       14-29 min   3.1 mi  320 Bayshore Blvd., San Francisco, CA 94124
+  ...
+```
+
+A postal code alone works (`pizza stores 94105`); add `--carryout` for pickup.
+
+### Read the menu
+
+```console
+$ pizza menu --store 7764 large pepperoni
+  14SCPFEAST     25.99  Large (14") Hand Tossed Ultimate Pepperoni
+  14TPFEAST      25.99  Large (14") Thin Ultimate Pepperoni
+  ...
+$ pizza menu --toppings 14SCREEN       # what goes on it
+$ pizza menu --coupons                 # this store's deals
+```
+
+Every word must match, and the cheapest comes first. With no words, `pizza menu` lists
+everything.
+
+### Order
+
+```sh
+pizza order --item 14SCREEN,P                          # price it: nothing is ordered
+pizza order --item 14SCREEN,P --place --pay cash       # order it
+pizza order --item 14SCREEN,P --place --pay card --tip 5
+pizza order --carryout --store 7764 --item B16PBIT     # pick it up
+```
+
+Each `--item` is a menu code, an optional quantity, and toppings:
+
+```text
+CODE[*QTY][,TOPPING[=AMOUNT][@PORTION]]...
+```
+
+| Part | Values | Example |
+|---|---|---|
+| `CODE` | from `pizza menu` | `14SCREEN` |
+| `*QTY` | 1 or more | `14SCREEN*2` |
+| `TOPPING` | a code from `pizza menu --toppings CODE` | `P` (pepperoni) |
+| `=AMOUNT` | `none`, `light`, `normal` (the default), `extra`, `double` | `P=extra` |
+| `@PORTION` | `whole` (the default), `left`, `right` | `M@left` |
+
+So `'14SCREEN*2,P=extra,M@left,C=light'` is two large hand-tossed pizzas with extra pepperoni,
+mushrooms on the left half and light cheese. Quote it, so the shell leaves `*` alone. Codes are
+the chain's own; the syntax is the same for every chain. Repeat `--item` for more things, add
+`--coupon CODE` for deals, and `--notes` for the driver.
+
+Placing an order asks you to type `yes` after showing the total. From a script, where there's no
+one to ask, pass `--yes`.
+
+### Track it
+
+```console
+$ pizza track 415-555-0100
+[🍕🍕🍕··] Bake
+  1 Large (14") Hand Tossed Pizza
+  Estimated: 23-38 minutes
+```
+
+### For scripts
+
+Every command takes `--json`, and prints JSON to stdout with messages kept on stderr. Amounts are
+strings, so they stay exact:
+
+```sh
+pizza menu --store 7764 --json pepperoni | jq -r '.[0].code'
+pizza order --item 14SCREEN --json | jq -r .total
+```
+
+## Paying by card
+
+`--pay card` asks for the card number, expiry, security code and billing postal code at a prompt
+that hides what you type. They are checked (the number's checksum and brand, the expiry, the
+security code's length) before anything is sent, go straight to the chain in the order request,
+and are never stored, logged or written anywhere. There is deliberately no flag or environment
+variable for them: those end up in shell history and process lists. Without a terminal,
+`--pay card` refuses. The total you confirm includes the tip.
+
+## More chains
+
+`pizza` is written so other chains can slot in. Every command is written once against a few
+small traits in [`src/chain.rs`](src/chain.rs):
+
+| Trait | What a chain provides |
+|---|---|
+| `Stores` | stores near an address, with whether they're open and how long they'll take |
+| `Menus` | a store's menu: items, prices, toppings, coupons |
+| `Orders` | pricing an order, and placing exactly the order it priced |
+| `Tracker` | where orders are, by phone number (optional) |
+| `Chain` | its name and the countries it serves |
+
+A chain translates its own API into shared types (addresses, menus, orders, receipts, payments),
+so the commands, the item syntax, the safety checks and the output work for it unchanged.
+[CONTRIBUTING.md](CONTRIBUTING.md#adding-a-chain) walks through adding one.
+
+## Fine print
+
+This is not made by or affiliated with any pizza chain. It uses the unofficial APIs behind their
+ordering websites, which can change without notice; when one does, commands fail with an error
+instead of guessing. Orders you place are real orders under the chain's terms, at your local
+store's prices.
+
+The Domino's API was mapped out by
+[node-dominos-pizza-api](https://github.com/RIAEvangelist/node-dominos-pizza-api) and
+[pizzapi](https://github.com/ggrammar/pizzapi), both MIT licensed. No code was copied from them.
 
 ## Contributing
 
-Ideas, bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). The
-tests run against recorded Domino's responses, so working on this never orders pizza.
+Ideas, bug reports, new chains and pull requests are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md). The tests run against recorded responses, so working on this
+never orders pizza.
 
 ## License
 

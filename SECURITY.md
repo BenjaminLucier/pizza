@@ -35,8 +35,8 @@ Out of scope:
 
 - Vulnerabilities in dependencies that don't affect this code. Report them
   upstream; fixes are picked up through Dependabot.
-- Domino's own website and API, which this project uses without any
-  affiliation. Report problems with them to Domino's.
+- The pizza chains' own websites and APIs, which this project uses without
+  any affiliation. Report problems with them to the chain.
 
 ## Safe harbour
 

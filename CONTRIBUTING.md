@@ -2,9 +2,10 @@
 
 Thanks for helping out! Bug reports, ideas and pull requests are welcome.
 
-Two crates live here: [`pizza`](crates/pizza), the library that talks to Domino's, and
-[`pizza-cli`](crates/pizza-cli), the `pizza` command built on it. Behaviour belongs in the
-library; the CLI should stay a thin layer of argument parsing and printing.
+`pizza` is one binary. The commands (`src/commands.rs`) are written once against the traits in
+`src/chain.rs`, using the shared types in `src/model/`; each chain (`src/dominos.rs`, so far)
+implements those traits over its own API. Keep chain-specific knowledge inside the chain's
+module, and everything a user sees in the commands and `src/output.rs`.
 
 ## Before you start
 
@@ -22,17 +23,17 @@ and lints use the latest stable. Install [just](https://just.systems) and
 
 ```sh
 just check                           # everything CI fails on
-cargo run -p pizza-cli -- --help     # the CLI
-cargo run -p pizza-cli -- stores 10001
+cargo run -- --help
+cargo run -- stores 10001
 ```
 
 ### Testing without ordering pizza
 
-The tests never touch Domino's. They run against [wiremock](https://docs.rs/wiremock) servers
-replaying real responses saved in [`crates/pizza/tests/fixtures`](crates/pizza/tests/fixtures).
-When Domino's changes a response, refresh the fixture by hand from a live **read-only** call
-(store locator, profile, menu, `price-order`), and scrub anything personal from it (IP addresses,
-user agents, order IDs). **Never call `place-order` while developing**: it orders real food.
+The tests never touch a real chain. They run against [wiremock](https://docs.rs/wiremock)
+servers replaying real responses saved in [`tests/fixtures`](tests/fixtures), one folder per
+chain. When a chain changes a response, refresh the fixture by hand from a live **read-only**
+call (store locator, menu, pricing), and scrub anything personal from it (IP addresses, user
+agents, order IDs). **Never call a place-order endpoint while developing**: it orders real food.
 
 `just smoke` prices an order against live Domino's without placing it.
 
@@ -44,13 +45,37 @@ CI runs the following, and all must pass:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo nextest run --workspace --all-features --locked
-cargo test --doc --workspace --all-features --locked
-cargo doc --no-deps --all-features --locked   # with RUSTDOCFLAGS="--cfg docsrs -D warnings"
+cargo check --locked        # with the rust-version toolchain (1.88)
 cargo deny --locked check
-cargo semver-checks check-release              # once a version is on crates.io
-cargo publish --dry-run --locked
 zizmor .github/workflows
 ```
+
+## Adding a chain
+
+New chains are the most welcome contribution. Please open an issue first naming the chain and
+the countries, so two people don't build the same one. Then:
+
+1. **Find the API.** Most chains' ordering websites run on a JSON API. Map it from the browser's
+   network tab: store search, menu, pricing, placing and, if there is one, tracking. Never place
+   a real order to find out how placing works; work it out from the site's own requests and from
+   prior art, and say in the PR how you know.
+2. **Write the module**, `src/<chain>.rs`, with its wire types in `src/<chain>/wire.rs`. A type
+   for the chain implements, from `src/chain.rs`:
+   - `Stores::find_stores`, `Menus::menu`, `Orders::price` and `Orders::place`, mapping to and
+     from the shared types in `src/model/`. Read `Orders::Quote`: placing must send exactly what
+     was priced, so the quote carries whatever the chain needs for that.
+   - `Tracker`: `impl Tracker for YourChain {}` if the chain has no tracker; the default says so.
+   - `Chain::info` with its name and countries.
+
+   Check anything that ends up in a URL (store IDs, paths a response hands back), as
+   `src/dominos.rs` does, and never put card details anywhere but the place-order request.
+3. **Register it**: a variant in `ChainId` (`src/chain.rs`) and its arm in `run` (`src/main.rs`).
+   The compiler points at both.
+4. **Test it** the way `src/dominos/tests.rs` does: recorded, scrubbed responses in
+   `tests/fixtures/<chain>/`, the request payloads the chain expects, its refusals, and that
+   placing sends the priced order. `src/commands/order/tests.rs` shows the guarantees every chain
+   gets from the shared order flow.
+5. **Document it**: the chain's row in the README, and the bug template's chain list.
 
 ## Commit messages and PR titles
 
@@ -77,19 +102,21 @@ and releases are automated with [release-plz](https://release-plz.dev) from
 the commit messages on `main`.
 
 1. Each push to `main` that includes a `feat`, `fix` or `perf` commit opens
-   or updates a release PR. It bumps the versions in `Cargo.toml` and
-   `Cargo.lock` and adds each crate's new `CHANGELOG.md` section. The PR is
+   or updates a release PR. It bumps `version` in `Cargo.toml` and
+   `Cargo.lock` and adds the new `CHANGELOG.md` section. The PR is
    regenerated on every push, so make any edits to its changelog just
    before merging.
 2. Merge the release PR.
 
 The [release workflow](.github/workflows/release.yml) takes it from there.
-It publishes `pizza` and then `pizza-cli` to crates.io, tags each
-(`pizza-vX.Y.Z`, `pizza-cli-vX.Y.Z`) and creates their GitHub Releases. The
-`pizza-cli` release starts as a draft, the binaries build into it, and it is
-published once they are all up. The crates are published before the binaries
-build, so if a build fails, re-run the failed jobs; if the code itself is
-broken, fix it in a patch release and delete the stale draft.
+It publishes the crate to crates.io, tags the commit (`vX.Y.Z`) and creates
+a draft GitHub Release, builds the binaries into it, publishes the release,
+updates the [Homebrew tap](https://github.com/BenjaminLucier/homebrew-tap),
+and installs the result through Homebrew and the Windows script to check
+it. A pre-release version, such as `1.2.0-rc.1`, skips Homebrew. The crate
+is published before the binaries build, so if a build fails, re-run the
+failed jobs; if the code itself is broken, fix it in a patch release and
+delete the stale draft.
 
 ## License
 
