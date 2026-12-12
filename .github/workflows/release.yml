@@ -2,18 +2,17 @@ name: Release
 
 # release-plz on every push to main (see CONTRIBUTING.md, "Releasing"):
 #
-# - `release-pr` opens or updates the release PR: version bumps in Cargo.toml and Cargo.lock, and
-#   each crate's CHANGELOG.md section.
-# - `release` does nothing until that PR is merged. Then it publishes `pizza` and `pizza-cli` to
-#   crates.io, tags them (`{package}-v{version}`) and creates their GitHub Releases. The `pizza-cli`
-#   release starts as a draft: its binaries build into it, and it is published once they are all
-#   up. `cargo binstall pizza-cli` downloads those archives.
+# - `release-pr` opens or updates the release PR: the version bump in Cargo.toml and Cargo.lock, and
+#   the CHANGELOG.md section.
+# - `release` does nothing until that PR is merged. Then it publishes the crate to crates.io, tags
+#   the commit and creates a draft GitHub Release. The binaries build into the draft, which is
+#   published only once they are all up, and the Homebrew tap is updated last.
 #
 # Everything runs in this one workflow: a tag or release created with GITHUB_TOKEN doesn't trigger
 # other workflows.
 #
-# Each crate's trusted publisher on crates.io names this file and the `release` environment, which
-# only deploys from main.
+# The crates.io trusted publisher names this file and the `release` environment, which only deploys
+# from main.
 
 on:
   push:
@@ -66,6 +65,7 @@ jobs:
       group: release-plz-${{ github.ref }}
       cancel-in-progress: false
     outputs:
+      created: ${{ steps.release-plz.outputs.releases_created }}
       tag: ${{ steps.read.outputs.tag }}
       version: ${{ steps.read.outputs.version }}
     steps:
@@ -85,20 +85,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-      # Only pizza-cli ships binaries; the library's release needs nothing more.
-      - name: Read the pizza-cli release
+      - name: Read the release
         id: read
         if: steps.release-plz.outputs.releases_created == 'true'
         env:
           RELEASES: ${{ steps.release-plz.outputs.releases }}
         run: |
-          cli='[.[] | select(.package_name == "pizza-cli")][0]'
-          echo "tag=$(jq -r "$cli.tag // \"\"" <<<"$RELEASES")" >> "$GITHUB_OUTPUT"
-          echo "version=$(jq -r "$cli.version // \"\"" <<<"$RELEASES")" >> "$GITHUB_OUTPUT"
+          tag=$(jq -r '.[0].tag' <<<"$RELEASES")
+          version=$(jq -r '.[0].version' <<<"$RELEASES")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       # A draft release doesn't create its tag, and the uploads need one. release-plz pushes the tag
       # itself; this only covers it if it didn't.
       - name: Make sure the tag exists
-        if: steps.read.outputs.tag != ''
+        if: steps.release-plz.outputs.releases_created == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.read.outputs.tag }}
@@ -109,11 +109,17 @@ jobs:
             echo "::warning::release-plz did not push $TAG; creating it at $GITHUB_SHA"
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
           fi
+      - name: Attach the Windows install script
+        if: steps.release-plz.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.read.outputs.tag }}
+        run: gh release upload "$TAG" install.ps1 --repo "$GITHUB_REPOSITORY"
 
   build:
     name: Build ${{ matrix.target }}
     needs: release
-    if: needs.release.outputs.tag != ''
+    if: needs.release.outputs.created == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -155,11 +161,10 @@ jobs:
         id: upload
         with:
           bin: pizza
-          package: pizza-cli
           target: ${{ matrix.target }}
           # The workflow runs on a push to main, so name the release's tag.
           ref: refs/tags/${{ needs.release.outputs.tag }}
-          archive: pizza-$target
+          archive: $bin-$target
           include: LICENSE-APACHE,LICENSE-MIT,README.md
           checksum: sha256
           profile: dist
@@ -183,3 +188,86 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release.outputs.tag }}
         run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+
+  homebrew:
+    name: Update Homebrew tap
+    needs: [release, publish-release]
+    # Prereleases (1.2.0-rc.1) stay off Homebrew.
+    if: ${{ !contains(needs.release.outputs.version, '-') }}
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+      - name: Write the formula
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          mkdir checksums
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.sha256' --dir checksums
+          .github/scripts/homebrew-formula.sh "$VERSION" checksums > pizza.rb
+          cat pizza.rb
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: BenjaminLucier/homebrew-tap
+          path: tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          persist-credentials: true # zizmor: ignore[artipacked] the next step pushes; nothing is uploaded
+      - name: Commit and push
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        working-directory: tap
+        run: |
+          mkdir -p Formula
+          mv ../pizza.rb Formula/pizza.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/pizza.rb
+          if git diff --cached --quiet; then
+            echo "Formula already up to date"
+            exit 0
+          fi
+          git commit -m "pizza $VERSION"
+          git push
+
+  # Install the published release the way users do, and run it.
+  smoke-test:
+    name: Install (${{ matrix.name }})
+    needs: [release, homebrew]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Homebrew macOS
+            os: macos-latest
+          - name: Homebrew Linux
+            os: ubuntu-latest
+          - name: Windows script
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    permissions: {}
+    steps:
+      - if: runner.os != 'Windows'
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv 2>/dev/null || brew shellenv)"
+          brew install BenjaminLucier/tap/pizza
+          pizza --version | grep -F "$VERSION"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          $env:PIZZA_VERSION = $env:VERSION
+          irm "https://github.com/$env:REPO/releases/download/v$env:VERSION/install.ps1" | iex
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\pizza\pizza.exe'
+          $out = & $exe --version
+          if ($out -notmatch [regex]::Escape($env:VERSION)) { throw "unexpected version: $out" }

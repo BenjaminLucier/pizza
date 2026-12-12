@@ -14,10 +14,9 @@ fmt:
 lint:
     cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
-# Unit, integration and doc tests.
+# Unit and integration tests. (A binary has no doc tests.)
 test:
     cargo nextest run --workspace --all-features --locked
-    cargo test --doc --workspace --all-features --locked
 
 # Supply-chain checks: advisories, licenses, bans and sources.
 deny:
@@ -25,5 +24,5 @@ deny:
 
 # Price a real order against live Domino's (orders nothing).
 smoke:
-    cargo run -q -p pizza-cli -- stores "222 2nd St, San Francisco, CA 94105"
-    cargo run -q -p pizza-cli -- order --carryout --address "222 2nd St, San Francisco, CA 94105" --item 14SCREEN,P
+    cargo run -q -- stores "222 2nd St, San Francisco, CA 94105"
+    cargo run -q -- order --carryout --address "222 2nd St, San Francisco, CA 94105" --item 14SCREEN,P

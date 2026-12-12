@@ -3,12 +3,11 @@ description: Something doesn't work as documented
 labels: [bug]
 body:
   - type: dropdown
-    id: crate
+    id: chain
     attributes:
-      label: Crate
+      label: Chain
       options:
-        - pizza-cli (the pizza command)
-        - pizza (the library)
+        - Domino's
     validations:
       required: true
   - type: input
