@@ -252,3 +252,28 @@ fn bad_items_fail_before_any_request() {
     command.args(["order", "--store", "7764", "--item", "14SCREEN,P=lots"]);
     command.assert().failure().stderr(contains("lots"));
 }
+
+#[test]
+fn a_closed_pipe_ends_the_command_quietly() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_pizza"))
+        .env("PIZZA_CONFIG", dir.path().join("config.toml"))
+        .args(["config", "path"])
+        .stdout(writer)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+}
+
+#[test]
+fn errors_start_with_error() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pizza"));
+    command.args(["order", "--store", "7764", "--item", "14SCREEN,P=lots"]);
+    command
+        .assert()
+        .failure()
+        .stderr(predicates::str::starts_with("error: "));
+}

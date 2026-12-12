@@ -4,11 +4,11 @@ Order pizza from your terminal.
 
 ```console
 $ pizza order --item '14SCREEN*2,P=extra,M@left' --item B16PBIT
-   2 × Large (14") Hand Tossed Pizza               49.98
-   1 × 16-Piece Parmesan Bread Bites                6.99
-                                            Tax     4.91
-                                    Total (USD)    61.88
-  Ready in about 9-19 minutes.
+2 ×  Large (14") Hand Tossed Pizza  49.98
+1 ×  16-Piece Parmesan Bread Bites   6.99
+                               Tax   4.91
+                       Total (USD)  61.88
+Ready in about 9-19 minutes.
 
 Nothing was ordered. Add --place --pay cash|card to order it.
 ```
@@ -66,10 +66,11 @@ too.
 
 ```console
 $ pizza stores "222 2nd St, San Francisco, CA 94105"
-Domino's stores near 222 2ND ST, SAN FRANCISCO, CA 94105-3106 (delivery):
-  7764   open       18-33 min   1.0 mi  728 Geary St., San Francisco, CA 94109
-  8134   open       14-29 min   3.1 mi  320 Bayshore Blvd., San Francisco, CA 94124
-  ...
+Domino's stores near 222 2ND ST, SAN FRANCISCO, CA 94105-3106 (delivery)
+Store  Status       Wait  Distance  Address
+7764   open    18-33 min    1.0 mi  728 Geary St., San Francisco, CA 94109
+8134   open    14-29 min    3.1 mi  320 Bayshore Blvd., San Francisco, CA 94124
+...
 ```
 
 A postal code alone works (`pizza stores 94105`); add `--carryout` for pickup.
@@ -78,9 +79,10 @@ A postal code alone works (`pizza stores 94105`); add `--carryout` for pickup.
 
 ```console
 $ pizza menu --store 7764 large pepperoni
-  14SCPFEAST     25.99  Large (14") Hand Tossed Ultimate Pepperoni
-  14TPFEAST      25.99  Large (14") Thin Ultimate Pepperoni
-  ...
+Code        Price  Name
+14SCPFEAST  25.99  Large (14") Hand Tossed Ultimate Pepperoni
+14TPFEAST   25.99  Large (14") Thin Ultimate Pepperoni
+...
 $ pizza menu --toppings 14SCREEN       # what goes on it
 $ pizza menu --coupons                 # this store's deals
 ```
@@ -121,8 +123,8 @@ the chain's own; the syntax is the same for every chain. Repeat `--item` for mor
 `--at` orders for later, in the store's local time, and works while the store is closed. Without
 it, a closed store is refused, and the nearest store that's open now is picked.
 
-Placing an order asks you to type `yes` after showing the total. From a script, where there's no
-one to ask, pass `--yes`.
+Placing an order asks you to type `yes` after showing the total; anything else, or Esc, stops
+it. From a script, where there's no one to ask, pass `--yes`.
 
 ### Track it
 
@@ -135,8 +137,11 @@ $ pizza track 415-555-0100
 
 ### For scripts
 
-Every command takes `--json`, and prints JSON to stdout with messages kept on stderr. Amounts are
-strings, so they stay exact:
+Every command prints its result, and only its result, to stdout: a table, or JSON with `--json`.
+Headings, hints, spinners, prompts and errors go to stderr, so `pizza menu --store 7764 > menu.txt`
+holds just the table. Colours show only at a terminal, and `NO_COLOR` turns them off. Piping into
+something that stops reading early, like `head`, ends quietly. Amounts in JSON are strings, so they
+stay exact:
 
 ```sh
 pizza menu --store 7764 --json pepperoni | jq -r '.[0].code'
@@ -145,12 +150,12 @@ pizza order --item 14SCREEN --json | jq -r .total
 
 ## Paying by card
 
-`--pay card` asks for the card number, expiry, security code and billing postal code at a prompt
-that hides what you type. They are checked (the number's checksum and brand, the expiry, the
-security code's length) before anything is sent, go straight to the chain in the order request,
-and are never stored, logged or written anywhere. There is deliberately no flag or environment
-variable for them: those end up in shell history and process lists. Without a terminal,
-`--pay card` refuses. The total you confirm includes the tip.
+`--pay card` asks for the card number, expiry, security code and billing postal code at prompts on
+the terminal; the number and security code don't show as you type them. They are checked (the
+number's checksum and brand, the expiry, the security code's length) before anything is sent, go
+straight to the chain in the order request, and are never stored, logged or written anywhere. There
+is deliberately no flag or environment variable for them: those end up in shell history and process
+lists. Without a terminal, `--pay card` refuses. The total you confirm includes the tip.
 
 ## More chains
 

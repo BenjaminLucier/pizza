@@ -24,7 +24,8 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, command: Command) -> Res
                 ServiceMethod::Delivery
             };
             let address = ctx.address(address.as_deref())?;
-            let search = chain.find_stores(&address, method).await?;
+            let search =
+                output::waiting("Finding stores", chain.find_stores(&address, method)).await?;
             output::stores(ctx, info.name, &search, method, chain.country())
         }
         Command::Menu(args) => menu(chain, ctx, args).await,
@@ -33,7 +34,7 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, command: Command) -> Res
             let phone = phone
                 .or_else(|| ctx.config.phone.clone())
                 .context("give a phone number, or set one in the config file")?;
-            let orders = chain.track(&phone).await?;
+            let orders = output::waiting("Looking up orders", chain.track(&phone)).await?;
             output::tracking(ctx, &orders)
         }
         Command::Config { .. } => unreachable!("handled before a chain is built"),
@@ -44,7 +45,7 @@ async fn menu<C: Chain>(chain: &C, ctx: &Ctx, args: MenuArgs) -> Result<()> {
     let store = ctx.store(args.store.as_deref()).context(
         "give a store with --store, or set one in the config file; `pizza stores` finds one",
     )?;
-    let menu = chain.menu(&store).await?;
+    let menu = output::waiting("Reading the menu", chain.menu(&store)).await?;
     let query = args.query.join(" ");
     if args.coupons {
         output::coupons(ctx, &menu, &query)

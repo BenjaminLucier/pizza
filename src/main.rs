@@ -12,7 +12,9 @@ mod error;
 mod http;
 mod model;
 mod output;
+mod theme;
 
+use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -57,8 +59,11 @@ impl Ctx {
 async fn main() -> ExitCode {
     match run(Cli::parse()).await {
         Ok(()) => ExitCode::SUCCESS,
+        // A closed pipe, as in `pizza menu | head`, isn't an error: the reader has what it wanted.
+        Err(error) if is_broken_pipe(&error) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("pizza: {error:#}");
+            let bad = theme::BAD;
+            let _ = writeln!(anstream::stderr(), "{bad}error:{bad:#} {error:#}");
             ExitCode::FAILURE
         }
     }
@@ -91,6 +96,14 @@ async fn run(cli: Cli) -> Result<()> {
     }
 }
 
+/// Whether a write failed because whoever reads the output has stopped.
+fn is_broken_pipe(error: &anyhow::Error) -> bool {
+    error
+        .chain()
+        .filter_map(|cause| cause.downcast_ref::<io::Error>())
+        .any(|cause| cause.kind() == io::ErrorKind::BrokenPipe)
+}
+
 fn with_slash(mut url: Url) -> Url {
     if !url.path().ends_with('/') {
         let path = format!("{}/", url.path());
@@ -101,8 +114,11 @@ fn with_slash(mut url: Url) -> Url {
 
 fn config_command(action: Option<&ConfigAction>, path: &Path) -> Result<()> {
     match action {
-        None | Some(ConfigAction::Path) => println!("{}", path.display()),
-        Some(ConfigAction::Show) => print!("{}", toml::to_string_pretty(&Config::load(path)?)?),
+        None | Some(ConfigAction::Path) => writeln!(io::stdout(), "{}", path.display())?,
+        Some(ConfigAction::Show) => {
+            let text = toml::to_string_pretty(&Config::load(path)?)?;
+            write!(io::stdout(), "{text}")?;
+        }
         Some(ConfigAction::Init) => {
             if path.exists() {
                 bail!("{} already exists", path.display());
@@ -113,8 +129,28 @@ fn config_command(action: Option<&ConfigAction>, path: &Path) -> Result<()> {
             }
             std::fs::write(path, config::TEMPLATE)
                 .with_context(|| format!("writing {}", path.display()))?;
-            println!("wrote {}: fill in your details", path.display());
+            output::note(&format!(
+                "{} {}: fill in your details",
+                theme::paint(theme::GOOD, "✓ Wrote"),
+                theme::paint(theme::INFO, path.display())
+            ))?;
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    #[test]
+    fn only_a_closed_pipe_ends_quietly() {
+        let closed = anyhow::Error::from(io::Error::from(io::ErrorKind::BrokenPipe));
+        assert!(super::is_broken_pipe(&closed.context("printing the menu")));
+        let full = anyhow::Error::from(io::Error::from(io::ErrorKind::StorageFull));
+        assert!(!super::is_broken_pipe(&full));
+        assert!(!super::is_broken_pipe(&anyhow::anyhow!(
+            "the store is closed"
+        )));
+    }
 }

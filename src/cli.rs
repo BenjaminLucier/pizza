@@ -12,7 +12,7 @@ use crate::model::{Country, Item, Money};
 ///
 /// `pizza order` only prices an order until you add `--place`.
 #[derive(Debug, Parser)]
-#[command(version, about, long_about)]
+#[command(version, about, long_about, styles = crate::theme::clap_styles())]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) command: Command,

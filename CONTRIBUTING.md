@@ -5,7 +5,9 @@ Thanks for helping out! Bug reports, ideas and pull requests are welcome.
 `pizza` is one binary. The commands (`src/commands.rs`) are written once against the traits in
 `src/chain.rs`, using the shared types in `src/model/`; each chain (`src/dominos.rs`, so far)
 implements those traits over its own API. Keep chain-specific knowledge inside the chain's
-module, and everything a user sees in the commands and `src/output.rs`.
+module, and everything a user sees in the commands and `src/output.rs`, styled with the named
+roles in `src/theme.rs` (never a colour picked by hand). Results go to stdout and everything else
+(headings, hints, spinners, prompts) to stderr, and `--json` output keeps its shape.
 
 ## Before you start
 

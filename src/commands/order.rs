@@ -1,14 +1,16 @@
 //! `pizza order`: price an order, and with `--place`, order it.
 
-use std::io::{self, BufRead, IsTerminal, Write};
+use std::io::{self, IsTerminal};
 
 use anyhow::{Context, Result, bail};
+use inquire::{InquireError, Password, PasswordDisplayMode, Text};
 
 use crate::Ctx;
 use crate::chain::{Chain, Quote};
 use crate::cli::{OrderArgs, Pay};
 use crate::model::{Address, Card, Customer, Order, Payment, ServiceMethod};
 use crate::output;
+use crate::theme::{self, INFO, paint};
 
 pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Result<()> {
     let method = if args.carryout {
@@ -27,7 +29,8 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
     let (store_id, address) = if let Some(store) = store {
         (store, address)
     } else {
-        let search = chain.find_stores(&address, method).await?;
+        let search =
+            output::waiting("Finding a store", chain.find_stores(&address, method)).await?;
         // For later, the nearest store will do: Domino's says if it isn't open then.
         let store = search
             .stores
@@ -39,12 +42,12 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
                 "no store near that address is taking orders right now: order for later with --at"
             })?;
         if !ctx.json {
-            eprintln!(
+            output::note(&format!(
                 "Ordering from {} store {} ({})",
                 chain.info().name,
-                store.id,
+                paint(theme::ACCENT, &store.id),
                 store.address
-            );
+            ))?;
         }
         (store.id.clone(), search.address)
     };
@@ -61,12 +64,15 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         at: args.at,
     };
 
-    let quote = chain.price(&order).await?;
+    let quote = output::waiting("Pricing the order", chain.price(&order)).await?;
     output::receipt(ctx, quote.receipt())?;
 
     if !args.place {
         if !ctx.json {
-            eprintln!("\nNothing was ordered. Add --place --pay cash|card to order it.");
+            output::note(&format!(
+                "\nNothing was ordered. Add {} to order it.",
+                paint(INFO, "--place --pay cash|card")
+            ))?;
         }
         return Ok(());
     }
@@ -108,7 +114,7 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         ))?;
     }
 
-    let placed = chain.place(&quote, &payment).await?;
+    let placed = output::waiting("Placing the order", chain.place(&quote, &payment)).await?;
     output::placed(ctx, &placed, &customer.phone)
 }
 
@@ -123,12 +129,16 @@ fn customer(ctx: &Ctx, args: &OrderArgs) -> Customer {
     )
 }
 
+/// Asks before ordering. Only `yes`, typed out, orders: a stray Enter or `y` doesn't.
 fn confirm(question: &str) -> Result<()> {
     if !io::stdin().is_terminal() {
         bail!("not ordering without a yes: pass --yes to order from a script");
     }
-    let answer = prompt(&format!("{question} Type yes to order: "))?;
-    if answer.eq_ignore_ascii_case("yes") {
+    let answer = ask(Text::new(question)
+        .with_help_message("type yes to order, anything else to stop")
+        .with_render_config(theme::prompts())
+        .prompt())?;
+    if answer.trim().eq_ignore_ascii_case("yes") {
         Ok(())
     } else {
         bail!("not ordered")
@@ -139,28 +149,37 @@ fn read_card(postal_code: &str) -> Result<Card> {
     if !io::stdin().is_terminal() {
         bail!("card details are only read from a terminal prompt, so they never land in history");
     }
-    let number = rpassword::prompt_password("Card number (hidden): ")?;
-    let expiry = prompt("Expiry (MM/YY): ")?;
-    let cvv = rpassword::prompt_password("Security code (hidden): ")?;
-    let postal = if postal_code.is_empty() {
-        prompt("Billing postal code: ")?
-    } else {
-        let answer = prompt(&format!("Billing postal code [{postal_code}]: "))?;
-        if answer.is_empty() {
-            postal_code.to_owned()
-        } else {
-            answer
-        }
+    let hidden = |question| {
+        ask(Password::new(question)
+            .with_display_mode(PasswordDisplayMode::Hidden)
+            .without_confirmation()
+            .with_help_message("hidden as you type")
+            .with_render_config(theme::prompts())
+            .prompt())
     };
+    let text = |question, default: &str| {
+        let mut prompt = Text::new(question).with_render_config(theme::prompts());
+        if !default.is_empty() {
+            prompt = prompt.with_default(default);
+        }
+        ask(prompt.prompt()).map(|answer| answer.trim().to_owned())
+    };
+    let number = hidden("Card number:")?;
+    let expiry = text("Expiry (MM/YY):", "")?;
+    let cvv = hidden("Security code:")?;
+    let postal = text("Billing postal code:", postal_code)?;
     Ok(Card::new(&number, &expiry, &cvv, &postal)?)
 }
 
-fn prompt(question: &str) -> Result<String> {
-    eprint!("{question}");
-    io::stderr().flush()?;
-    let mut answer = String::new();
-    io::stdin().lock().read_line(&mut answer)?;
-    Ok(answer.trim().to_owned())
+/// A prompt's answer. Esc or Ctrl-C at a prompt stops the order rather than the program, so the
+/// terminal is left as it was.
+fn ask(answer: Result<String, InquireError>) -> Result<String> {
+    match answer {
+        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
+            bail!("not ordered")
+        }
+        answer => Ok(answer?),
+    }
 }
 
 #[cfg(test)]
