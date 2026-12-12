@@ -1,0 +1,50 @@
+[package]
+name = "pizza-cli"
+description = "Order Domino's pizza from your terminal"
+readme = "README.md"
+keywords = ["pizza", "dominos", "cli", "food", "ordering"]
+categories = ["command-line-utilities"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+include = ["/src", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
+
+[[bin]]
+name = "pizza"
+path = "src/main.rs"
+# Shares its name with the library, so documenting it would overwrite the library's docs.
+doc = false
+
+# `cargo binstall pizza-cli` downloads the binaries the release workflow attaches to each GitHub
+# Release instead of compiling.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/pizza-cli-v{ version }/pizza-{ target }{ archive-suffix }"
+bin-dir = "{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+
+[dependencies]
+pizza.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+etcetera.workspace = true
+rpassword.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+toml.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+predicates.workspace = true
+tempfile.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true
