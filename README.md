@@ -5,21 +5,12 @@
 
 Order pizza from your terminal.
 
-```console
-$ pizza order --item '14SCREEN*2,P=extra,M@left' --item B16PBIT
-2 ×  Large (14") Hand Tossed Pizza  49.98
-1 ×  16-Piece Parmesan Bread Bites   6.99
-                               Tax   4.91
-                       Total (USD)  61.88
-Ready in about 9-19 minutes.
-
-Nothing was ordered. Add --place --pay cash|card to order it.
-```
-
 `pizza` covers the whole trip: find a store, read its menu, build an order with your toppings,
 price it, place it with cash or a card, and follow it to your door. It's one interface for
 ordering pizza from the command line, whichever chain makes it. Domino's (in the United States
 and Canada) is the first chain, and adding others is [what it's built for](#more-chains).
+
+![Finding the nearest Domino's stores, looking up large pepperoni pizzas on one store's menu, and pricing a large pizza with extra pepperoni, without ordering it](https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/demo.gif)
 
 > [!WARNING]
 > **`pizza order --place` orders real food** and, with `--pay card`, charges your card. Without
@@ -67,25 +58,23 @@ too.
 
 ### Find a store
 
-```console
-$ pizza stores "222 2nd St, San Francisco, CA 94105"
-Domino's stores near 222 2ND ST, SAN FRANCISCO, CA 94105-3106 (delivery)
-Store  Status       Wait  Distance  Address
-7764   open    18-33 min    1.0 mi  728 Geary St., San Francisco, CA 94109
-8134   open    14-29 min    3.1 mi  320 Bayshore Blvd., San Francisco, CA 94124
-...
-```
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/light/stores.png">
+  <img alt="The five nearest Domino's stores to 222 2nd St, San Francisco: each one's ID, whether it's open, the wait, the distance and the address" src="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/dark/stores.png">
+</picture>
 
-A postal code alone works (`pizza stores 94105`); add `--carryout` for pickup.
+With no address, it uses the one in your config file. Give one to look elsewhere
+(`pizza stores "222 2nd St, San Francisco, CA 94105"`); a postal code alone works
+(`pizza stores 94105`). Add `--carryout` for pickup.
 
 ### Read the menu
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/light/menu.png">
+  <img alt="Large pepperoni pizzas on store 7764's menu: each one's code, price and name, cheapest first" src="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/dark/menu.png">
+</picture>
+
 ```console
-$ pizza menu --store 7764 large pepperoni
-Code        Price  Name
-14SCPFEAST  25.99  Large (14") Hand Tossed Ultimate Pepperoni
-14TPFEAST   25.99  Large (14") Thin Ultimate Pepperoni
-...
 $ pizza menu --toppings 14SCREEN       # what goes on it
 $ pizza menu --coupons                 # this store's deals
 ```
@@ -103,6 +92,11 @@ pizza order --carryout --store 7764 --item B16PBIT     # pick it up
 pizza order --item 14SCREEN,P --at 18:30               # for later today
 pizza order --item 14SCREEN,P --at '2026-12-24 18:30'  # or another day
 ```
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/light/order.png">
+  <img alt="A large hand-tossed pizza with extra pepperoni priced at 21.71 dollars with tax, ready in 10 to 20 minutes, and a note that nothing was ordered" src="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/dark/order.png">
+</picture>
 
 Each `--item` is a menu code, an optional quantity, and toppings:
 

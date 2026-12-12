@@ -136,7 +136,7 @@ fn confirm(question: &str) -> Result<()> {
     }
     let answer = ask(Text::new(question)
         .with_help_message("type yes to order, anything else to stop")
-        .with_render_config(theme::prompts())
+        .with_render_config(theme::prompt())
         .prompt())?;
     if answer.trim().eq_ignore_ascii_case("yes") {
         Ok(())
@@ -154,11 +154,11 @@ fn read_card(postal_code: &str) -> Result<Card> {
             .with_display_mode(PasswordDisplayMode::Hidden)
             .without_confirmation()
             .with_help_message("hidden as you type")
-            .with_render_config(theme::prompts())
+            .with_render_config(theme::prompt())
             .prompt())
     };
     let text = |question, default: &str| {
-        let mut prompt = Text::new(question).with_render_config(theme::prompts());
+        let mut prompt = Text::new(question).with_render_config(theme::prompt());
         if !default.is_empty() {
             prompt = prompt.with_default(default);
         }

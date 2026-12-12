@@ -1,0 +1,6 @@
+# The config the README's recordings run with (record.sh points PIZZA_CONFIG here). Made up: the
+# stand-in server (examples/demo_server.rs) answers the same whatever it's sent.
+name = "Ada Lovelace"
+email = "ada@example.com"
+phone = "415-555-0100"
+address = "222 2nd St, San Francisco, CA 94105"
