@@ -1,5 +1,8 @@
 # pizza
 
+[![CI](https://github.com/BenjaminLucier/pizza/actions/workflows/ci.yml/badge.svg)](https://github.com/BenjaminLucier/pizza/actions/workflows/ci.yml)
+[![License](https://img.shields.io/crates/l/pizza.svg)](#license)
+
 Order pizza from your terminal.
 
 ```console
