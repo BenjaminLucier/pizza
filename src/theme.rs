@@ -1,23 +1,23 @@
-//! The theme: named roles in the terminal's own colours.
+//! The theme: named roles in the terminal's own colours (rust/references/terminal.md).
 //!
 //! Code names a role, never a colour. Only the named ANSI colours and effects appear here, so
 //! the user's colour scheme decides how they look; anstream strips them when the output isn't a
-//! terminal or `NO_COLOR` is set, and crossterm does the same for inquire's prompts.
+//! terminal or `NO_COLOR` is set. pizza has no full-screen interface or progress bar, so those
+//! sections of the template are left out.
 
 use anstyle::{AnsiColor, Effects, Style};
-use inquire::ui::{Attributes, Color, ErrorMessageRenderConfig, RenderConfig, StyleSheet, Styled};
 
-/// The thing that matters on screen: a title, the current item, a spinner.
+/// The thing that matters on screen: a title, the current item, a spinner, a store or item code.
 pub(crate) const ACCENT: Style = AnsiColor::Magenta.on_default();
 /// Passed, done, available: a store that's open, an order that's on its way.
 pub(crate) const GOOD: Style = AnsiColor::Green.on_default();
-/// Needs a look, held: a store that's closed.
+/// Needs a look, held: a store that's closed, a note from the store.
 pub(crate) const WARN: Style = AnsiColor::Yellow.on_default();
 /// Failed, and an error's prefix.
 pub(crate) const BAD: Style = AnsiColor::Red.on_default().bold();
-/// A link, a path, a command to run.
+/// A link, a path, a command to run, a dry run's "would".
 pub(crate) const INFO: Style = AnsiColor::Cyan.on_default();
-/// Secondary text, hints. Dim, never `BrightBlack`.
+/// Secondary text, borders, hints. Dim, never `BrightBlack`.
 pub(crate) const MUTED: Style = Style::new().dimmed();
 /// Headings, table headers and a receipt's total.
 pub(crate) const HEADING: Style = Style::new().bold();
@@ -53,29 +53,36 @@ pub(crate) fn spinner() -> indicatif::ProgressStyle {
 
 // --- inquire ------------------------------------------------------------------------------------
 
-/// Prompt colours: `inquire::Text::new(..).with_render_config(theme::prompts())`.
-pub(crate) fn prompts() -> RenderConfig<'static> {
-    RenderConfig::empty()
-        .with_prompt_prefix(Styled::new("?").with_style_sheet(sheet(ACCENT)))
-        .with_answered_prompt_prefix(Styled::new("✓").with_style_sheet(sheet(GOOD)))
-        .with_default_value(sheet(MUTED))
-        .with_help_message(sheet(MUTED))
-        .with_answer(sheet(INFO))
-        .with_canceled_prompt_indicator(Styled::new("cancelled").with_style_sheet(sheet(WARN)))
-        .with_error_message(
-            ErrorMessageRenderConfig::empty()
-                .with_prefix(Styled::new("✗").with_style_sheet(sheet(BAD)))
-                .with_message(sheet(BAD)),
-        )
+/// Menus in the theme's roles: `Select::new(..).with_render_config(theme::prompt())`.
+///
+/// inquire has bold and italic but no dim or reverse, so what would be `MUTED` is plain and the
+/// highlighted option is `ACCENT`. Under `NO_COLOR` only the effects are kept: inquire writes
+/// through crossterm, not anstream.
+pub(crate) fn prompt() -> inquire::ui::RenderConfig<'static> {
+    use inquire::ui::{ErrorMessageRenderConfig, RenderConfig, Styled};
+
+    let styled = |text, style| Styled::new(text).with_style_sheet(sheet(style));
+    let mut config = RenderConfig::empty();
+    config.prompt_prefix = styled("?", ACCENT);
+    config.answered_prompt_prefix = styled("✓", GOOD);
+    config.prompt = sheet(HEADING);
+    config.help_message = sheet(INFO);
+    config.answer = sheet(INFO);
+    config.canceled_prompt_indicator = styled("cancelled", WARN);
+    config.highlighted_option_prefix = styled("›", ACCENT);
+    config.selected_checkbox = styled("[x]", GOOD);
+    config.selected_option = Some(sheet(ACCENT));
+    config.error_message = ErrorMessageRenderConfig::empty()
+        .with_prefix(styled("✗", BAD))
+        .with_message(sheet(BAD));
+    config
 }
 
-/// A role as an inquire style sheet: the same named colour, bold and italic. inquire has no dim,
-/// so `MUTED` keeps the terminal's default colour there.
-fn sheet(style: Style) -> StyleSheet {
-    let mut sheet = StyleSheet::new();
-    if let Some(anstyle::Color::Ansi(colour)) = style.get_fg_color() {
-        sheet = sheet.with_fg(prompt_colour(colour));
-    }
+/// A role as an inquire style sheet: its named colour and the effects inquire has.
+fn sheet(style: Style) -> inquire::ui::StyleSheet {
+    use inquire::ui::{Attributes, Color, StyleSheet};
+
+    let mut sheet = StyleSheet::empty();
     let effects = style.get_effects();
     if effects.contains(Effects::BOLD) {
         sheet = sheet.with_attr(Attributes::BOLD);
@@ -83,12 +90,14 @@ fn sheet(style: Style) -> StyleSheet {
     if effects.contains(Effects::ITALIC) {
         sheet = sheet.with_attr(sheet.att | Attributes::ITALIC);
     }
-    sheet
-}
-
-/// inquire calls the plain ANSI colours "dark" and the bright ones "light".
-const fn prompt_colour(colour: AnsiColor) -> Color {
-    match colour {
+    let Some(anstyle::Color::Ansi(color)) = style.get_fg_color() else {
+        return sheet;
+    };
+    if no_color() {
+        return sheet;
+    }
+    // crossterm's `Dark*` are the 8 normal colours and its `*` (Light) the bright ones.
+    let color = match color {
         AnsiColor::Black => Color::Black,
         AnsiColor::Red => Color::DarkRed,
         AnsiColor::Green => Color::DarkGreen,
@@ -105,11 +114,22 @@ const fn prompt_colour(colour: AnsiColor) -> Color {
         AnsiColor::BrightMagenta => Color::LightMagenta,
         AnsiColor::BrightCyan => Color::LightCyan,
         AnsiColor::BrightWhite => Color::White,
-    }
+    };
+    sheet.with_fg(color)
+}
+
+/// <https://no-color.org>: set and not empty.
+fn no_color() -> bool {
+    static NO_COLOR: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
+    });
+    *NO_COLOR
 }
 
 #[cfg(test)]
 mod tests {
+    use inquire::ui::{Attributes, Color};
+
     use super::*;
 
     #[test]

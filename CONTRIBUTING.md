@@ -39,6 +39,12 @@ agents, order IDs). **Never call a place-order endpoint while developing**: it o
 
 `just smoke` prices an order against live Domino's without placing it.
 
+### The README's images
+
+The demo GIF and screenshots in `docs/images/` are recorded with VHS against the same fixtures,
+through a stand-in server, so they never call a real chain. When what `pizza` prints changes, run
+`demo/record.sh` and commit the new images; [`demo/README.md`](demo/README.md) has the details.
+
 ## Checks
 
 CI runs the following, and all must pass:
