@@ -1,6 +1,9 @@
 # pizza
 
 [![CI](https://github.com/BenjaminLucier/pizza/actions/workflows/ci.yml/badge.svg)](https://github.com/BenjaminLucier/pizza/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/pizza.svg)](https://crates.io/crates/pizza)
+[![GitHub release](https://img.shields.io/github/v/release/BenjaminLucier/pizza)](https://github.com/BenjaminLucier/pizza/releases/latest)
+[![MSRV](https://img.shields.io/crates/msrv/pizza)](https://blog.rust-lang.org/releases/)
 [![License](https://img.shields.io/crates/l/pizza.svg)](#license)
 
 Order pizza from your terminal.
@@ -18,18 +21,41 @@ and Canada) is the first chain, and adding others is [what it's built for](#more
 
 ## Install
 
-Not released yet. From a clone of this repository, with Rust 1.88 or later:
+**macOS and Linux**, with [Homebrew](https://brew.sh):
 
 ```sh
-cargo install --locked --path .
+brew install BenjaminLucier/tap/pizza
 ```
 
-Once it's released:
+**Windows**, in PowerShell:
 
-- **macOS and Linux**, with [Homebrew](https://brew.sh): `brew install BenjaminLucier/tap/pizza`
-- **Windows**, in PowerShell:
-  `irm https://github.com/BenjaminLucier/pizza/releases/latest/download/install.ps1 | iex`
-- **With Rust**: `cargo install --locked pizza`, or `cargo binstall pizza` for a prebuilt binary
+```powershell
+irm https://github.com/BenjaminLucier/pizza/releases/latest/download/install.ps1 | iex
+```
+
+This installs to `%LOCALAPPDATA%\Programs\pizza` and adds that folder to your PATH. Set
+`PIZZA_VERSION` first for a particular version.
+
+**With Rust**, from [crates.io](https://crates.io/crates/pizza). Rust 1.88 or later is needed to
+build it:
+
+```sh
+cargo install --locked pizza
+```
+
+or, with [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), to download a prebuilt
+binary instead of compiling:
+
+```sh
+cargo binstall pizza
+```
+
+**By hand:** every [release](https://github.com/BenjaminLucier/pizza/releases) has archives for
+macOS, Linux and Windows on x86_64 and ARM64, with SHA-256 checksums and
+[build attestations](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+(`gh attestation verify <file> --repo BenjaminLucier/pizza`).
+
+From a checkout of this repository: `cargo install --locked --path .`.
 
 ## Set up once
 
