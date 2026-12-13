@@ -29,7 +29,6 @@ use crate::model::{
 use wire::{StoreLocator, TrackerHit, WireAmounts, WireLine, WireMenu, WireTracking};
 
 const NAME: &str = "Domino's";
-const TRACKER: &str = "https://tracker.dominos.com/tracker-presentation-service/";
 
 /// A Domino's client for one country.
 #[derive(Debug, Clone)]
@@ -73,10 +72,9 @@ impl Dominos {
             http: Http::new(NAME, headers)?,
             country,
             base: endpoints.api.clone().unwrap_or(default_base),
-            tracker: endpoints
-                .tracker
-                .clone()
-                .unwrap_or_else(|| Url::parse(TRACKER).expect("the tracker URL is valid")),
+            tracker: endpoints.tracker.clone().unwrap_or_else(|| {
+                Url::parse(wire::tracker(country)).expect("the tracker URLs are valid")
+            }),
         })
     }
 
