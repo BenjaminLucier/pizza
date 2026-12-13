@@ -141,7 +141,7 @@ fn confirm(question: &str) -> Result<()> {
     if answer.trim().eq_ignore_ascii_case("yes") {
         Ok(())
     } else {
-        bail!("not ordered")
+        bail!("not ordered: type yes in full to confirm, nothing was sent or charged")
     }
 }
 
