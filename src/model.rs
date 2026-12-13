@@ -16,7 +16,7 @@ pub(crate) use country::Country;
 pub(crate) use menu::{Coupon, Menu, MenuItem, Topping};
 pub(crate) use money::Money;
 pub(crate) use order::{
-    Amount, Customer, Item, Order, Placed, Portion, Receipt, ReceiptLine, digits,
+    Amount, CouponOutcome, Customer, Item, Order, Placed, Portion, Receipt, ReceiptLine, digits,
 };
 pub(crate) use payment::{Card, Payment};
 pub(crate) use store::{ServiceMethod, Store, StoreSearch, WaitTime};

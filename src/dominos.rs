@@ -157,7 +157,11 @@ impl Orders for Dominos {
         let amounts: WireAmounts = self.http.decode(field("Amounts"), "order amounts")?;
         let lines: Vec<WireLine> = self.http.decode(field("Products"), "order products")?;
         let receipt = Receipt {
-            lines: lines.into_iter().map(Into::into).collect(),
+            lines: lines
+                .into_iter()
+                .filter(WireLine::is_item)
+                .map(Into::into)
+                .collect(),
             discount: amounts.discount.abs(),
             delivery_fee: amounts.delivery_fee,
             // Domino's counts the delivery fee in its surcharge; show only what's beyond it.
@@ -174,6 +178,7 @@ impl Orders for Dominos {
                 .and_then(Value::as_str)
                 .filter(|w| !w.is_empty())
                 .map(str::to_owned),
+            coupons: wire::coupon_outcomes(&priced),
             notes: wire::notes(&body),
         };
         // Domino's prices an order for a closed store, then refuses to place it.

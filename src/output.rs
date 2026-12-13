@@ -9,7 +9,9 @@ use std::io::{self, Write};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use comfy_table::{Cell, CellAlignment, ContentArrangement, Table, presets};
+use comfy_table::{
+    Cell, CellAlignment, ColumnConstraint, ContentArrangement, Table, Width, presets,
+};
 use indicatif::{MultiProgress, ProgressBar, ProgressDrawTarget};
 use serde::Serialize;
 
@@ -33,6 +35,11 @@ fn result(text: &str) -> io::Result<()> {
 /// Writes a heading, hint or note to stderr, with its styles only at a terminal.
 pub(crate) fn note(text: &str) -> io::Result<()> {
     BARS.suspend(|| writeln!(anstream::stderr(), "{text}"))
+}
+
+/// Writes `warning: …` to stderr: a problem that doesn't stop anything.
+pub(crate) fn warning(text: &str) -> io::Result<()> {
+    note(&format!("{} {text}", paint(WARN, "warning:")))
 }
 
 /// The result as JSON, exactly as `serde_json` pretty-prints it, then a newline.
@@ -239,12 +246,21 @@ fn toppings_table(toppings: &[Topping]) -> String {
 
 // --- orders -------------------------------------------------------------------------------------
 
+/// The widest a receipt's item names and descriptions get before they wrap, padding included.
+const RECEIPT_TEXT: u16 = 46;
+
 pub(crate) fn receipt(ctx: &Ctx, receipt: &Receipt) -> anyhow::Result<()> {
     if ctx.json {
         return json(receipt);
     }
     result(&receipt_text(receipt))?;
     Ok(())
+}
+
+/// The cart's receipt while the order is being put together: on stderr, with the prompts, since
+/// it isn't the command's result.
+pub(crate) fn cart(receipt: &Receipt) -> io::Result<()> {
+    note(&format!("\n{}\n", receipt_text(receipt)))
 }
 
 /// The receipt: a line per item, then the charges that aren't zero and the total, then the wait
@@ -257,6 +273,10 @@ fn receipt_text(receipt: &Receipt) -> String {
             line.name.clone(),
             line.amount.to_string(),
         ]);
+        // What the store will make, defaults included, so a topping taken off by mistake shows.
+        if let Some(description) = &line.description {
+            table.add_row([String::new(), paint(MUTED, description), String::new()]);
+        }
     }
     // The labels under the items line up with the amounts, as on a paper receipt.
     let total_row = |label: String, value: String| {
@@ -283,7 +303,10 @@ fn receipt_text(receipt: &Receipt) -> String {
     ));
     for (index, column) in table.column_iter_mut().enumerate() {
         column.set_padding((0, 2));
-        if index != 1 {
+        if index == 1 {
+            // Long names and descriptions wrap here rather than push the amounts away.
+            column.set_constraint(ColumnConstraint::UpperBoundary(Width::Fixed(RECEIPT_TEXT)));
+        } else {
             column.set_cell_alignment(CellAlignment::Right);
         }
     }
@@ -291,6 +314,17 @@ fn receipt_text(receipt: &Receipt) -> String {
     let mut lines = vec![table.trim_fmt()];
     if let Some(wait) = &receipt.estimated_wait_minutes {
         lines.push(format!("Ready in about {wait} minutes."));
+    }
+    for coupon in &receipt.coupons {
+        lines.push(if coupon.applied {
+            format!("{} Coupon {} applied.", paint(GOOD, "✓"), coupon.code)
+        } else {
+            format!(
+                "{} Coupon {} doesn't apply: the order doesn't have what it needs.",
+                paint(WARN, "!"),
+                coupon.code
+            )
+        });
     }
     for note in &receipt.notes {
         lines.push(format!("{} Note from the store: {note}", paint(WARN, "!")));

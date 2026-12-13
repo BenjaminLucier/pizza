@@ -254,6 +254,18 @@ fn bad_items_fail_before_any_request() {
 }
 
 #[test]
+fn an_order_without_items_needs_a_terminal_to_build_it_in() {
+    // assert_cmd gives the command no terminal, as a script would.
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pizza"));
+    command.args(["order", "--store", "7764"]);
+    command
+        .assert()
+        .failure()
+        .stderr(contains("give at least one --item"))
+        .stderr(contains("at a terminal"));
+}
+
+#[test]
 fn a_closed_pipe_ends_the_command_quietly() {
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);

@@ -429,3 +429,63 @@ async fn no_tracked_orders_is_not_found() {
         Err(Error::NotFound(_))
     ));
 }
+
+#[tokio::test]
+async fn reads_the_toppings_an_item_comes_with_and_what_coupons_allow() {
+    let (server, dominos) = mock().await;
+    Mock::given(path("/power/store/7764/menu"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture("menu.json")))
+        .mount(&server)
+        .await;
+
+    let menu = dominos.menu("7764").await.unwrap();
+    // Sauce, cheese and garlic seasoning (`X=1,C=1,GOB=1`).
+    assert_eq!(
+        menu.item("14SCREEN").unwrap().default_toppings,
+        ["X", "C", "GOB"]
+    );
+
+    let coupon = |code: &str| menu.coupons.iter().find(|c| c.code == code).unwrap();
+    let whole_order = coupon("1126");
+    assert!(whole_order.exclusive);
+    assert!(whole_order.allows(ServiceMethod::Delivery));
+    let pickup = coupon("5195");
+    assert!(!pickup.exclusive);
+    assert!(pickup.allows(ServiceMethod::Carryout));
+    assert!(!pickup.allows(ServiceMethod::Delivery));
+    assert!(pickup.not_combinable_with.iter().any(|c| c == "2013"));
+}
+
+#[tokio::test]
+async fn a_priced_order_says_what_the_store_will_make_and_which_coupons_applied() {
+    for (fixture_name, applied) in [
+        ("price-order-coupon-applied.json", true),
+        ("price-order-coupon-unfulfilled.json", false),
+    ] {
+        let (server, dominos) = mock().await;
+        Mock::given(path("/power/price-order"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(fixture(fixture_name)))
+            .mount(&server)
+            .await;
+
+        let quote = dominos.price(&order(ada())).await.unwrap();
+        let receipt = quote.receipt();
+        // An unfulfilled coupon adds a placeholder line with no code; it isn't an item.
+        assert_eq!(receipt.lines.len(), 1, "{fixture_name}");
+        assert_eq!(
+            receipt.lines[0].description.as_deref(),
+            Some("Pepperoni, No Cheese, Robust Inspired Tomato Sauce, Garlic Crust Seasoning")
+        );
+        assert_eq!(receipt.coupons.len(), 1);
+        assert_eq!(receipt.coupons[0].applied, applied, "{fixture_name}");
+        // The outcome isn't repeated as a note from the store.
+        assert!(
+            receipt
+                .notes
+                .iter()
+                .all(|n| !n.contains("Fulfilled") && !n.contains("Unfulfilled")),
+            "{:?}",
+            receipt.notes
+        );
+    }
+}

@@ -13,7 +13,7 @@ price it, place it with cash or a card, and follow it to your door. It's one int
 ordering pizza from the command line, whichever chain makes it. Domino's (in the United States
 and Canada) is the first chain, and adding others is [what it's built for](#more-chains).
 
-![Finding the nearest Domino's stores, looking up large pepperoni pizzas on one store's menu, and pricing a large pizza with extra pepperoni, without ordering it](https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/demo.gif)
+![Finding the nearest Domino's stores, looking up large pepperoni pizzas on one store's menu, then building an order in the cart: a large hand-tossed pizza found by typing part of its name, pepperoni ticked from the toppings, priced, and left without ordering](https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/demo.gif)
 
 > [!WARNING]
 > **`pizza order --place` orders real food** and, with `--pay card`, charges your card. Without
@@ -109,6 +109,36 @@ Every word must match, and the cheapest comes first. With no words, `pizza menu`
 everything.
 
 ### Order
+
+At a terminal, `pizza order` with no `--item` opens a cart to build the order in:
+
+```sh
+pizza order
+pizza order --carryout --store 7764
+```
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/light/cart.png">
+  <img alt="The cart: a large hand-tossed pizza chosen by typing part of its name, pepperoni added from the toppings list, priced at 21.71 dollars with tax with the store's description of what it will make, and a list of what to do next with Check out chosen" src="https://raw.githubusercontent.com/BenjaminLucier/pizza/main/docs/images/dark/cart.png">
+</picture>
+
+- **Items** come from the store's menu. Type any words of a name or code, in any order, to filter
+  the list (`large hand`), with room for typos (`lrg hnd`); ↑↓ and Enter choose.
+- **Toppings** are a checklist with what the item comes with, such as sauce and cheese, already
+  ticked. Untick one to leave it off; tick others to add them. Then, if you like, pick toppings to
+  have light, extra or double, or on half the pizza.
+- **Coupons** list the store's deals for delivery or carryout, whichever the order is. Ones that
+  can't go together are refused when you choose them, and after pricing the receipt says whether
+  each one applied.
+- **Notes** go to the driver.
+
+The cart is priced again after every change, with the store's own description of each item, so
+you see what will be made. Add, change and remove items until it's right, then **Check out**: it
+prints the same order as one `pizza order` command, to run again or put in a script, and asks how
+to pay, or lets you stop without ordering. The cart lives only while the command runs. Esc goes
+back a step; Ctrl+C stops.
+
+Give `--item` instead, as below, to order in one line, and from scripts:
 
 ```sh
 pizza order --item 14SCREEN,P                          # price it: nothing is ordered

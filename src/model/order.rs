@@ -229,8 +229,17 @@ pub(crate) struct Receipt {
     pub(crate) currency: &'static str,
     /// How long the store expects it to take, such as `20-30`.
     pub(crate) estimated_wait_minutes: Option<String>,
-    /// Anything the chain said about the order, such as a coupon that didn't apply.
+    /// Whether each coupon applied.
+    pub(crate) coupons: Vec<CouponOutcome>,
+    /// Anything else the chain said about the order.
     pub(crate) notes: Vec<String>,
+}
+
+/// Whether a coupon applied to the order. One that didn't usually needs items the order lacks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) struct CouponOutcome {
+    pub(crate) code: String,
+    pub(crate) applied: bool,
 }
 
 /// One line of a receipt.
@@ -240,6 +249,9 @@ pub(crate) struct ReceiptLine {
     pub(crate) name: String,
     pub(crate) quantity: u32,
     pub(crate) amount: Money,
+    /// What the chain will make, in its own words, such as "Pepperoni, Robust Inspired Tomato
+    /// Sauce, Cheese": the toppings it comes with included.
+    pub(crate) description: Option<String>,
 }
 
 /// What the chain said when the order was placed.

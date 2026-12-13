@@ -1,7 +1,7 @@
 //! What people see: the tables and lines, with and without their styles.
 
 use super::*;
-use crate::model::{Address, ReceiptLine, Store, WaitTime};
+use crate::model::{Address, CouponOutcome, ReceiptLine, Store, WaitTime};
 
 /// The text as it reads in a pipe, a log or under `NO_COLOR`.
 fn plain(text: &str) -> String {
@@ -79,11 +79,13 @@ fn coupons_without_a_fixed_price_leave_it_blank() {
             code: "9193".into(),
             name: "Mix and match".into(),
             price: Some(Money::from_cents(699)),
+            ..Coupon::default()
         },
         Coupon {
             code: "8682".into(),
             name: "20% off".into(),
             price: None,
+            ..Coupon::default()
         },
     ];
     let text = plain(&coupons_table(&coupons.iter().collect::<Vec<_>>()));
@@ -109,6 +111,7 @@ fn a_receipt_shows_charges_that_arent_zero_and_the_total() {
                 name: "Large (14\") Hand Tossed Pizza".into(),
                 quantity: 2,
                 amount: Money::from_cents(4998),
+                description: Some("Pepperoni, No Cheese, Robust Inspired Tomato Sauce".into()),
                 ..ReceiptLine::default()
             },
             ReceiptLine {
@@ -123,19 +126,54 @@ fn a_receipt_shows_charges_that_arent_zero_and_the_total() {
         total: Money::from_cents(5688),
         currency: "USD",
         estimated_wait_minutes: Some("9-19".into()),
-        notes: vec!["Coupon 9193 doesn't apply".into()],
+        coupons: vec![
+            CouponOutcome {
+                code: "9193".into(),
+                applied: true,
+            },
+            CouponOutcome {
+                code: "3057".into(),
+                applied: false,
+            },
+        ],
+        notes: vec!["ServiceMethodNotAllowed".into()],
         ..Receipt::default()
     };
     let raw = receipt_text(&receipt);
     let text = plain(&raw);
     let lines: Vec<_> = text.lines().collect();
-    assert_eq!(lines[0], "2 ×  Large (14\") Hand Tossed Pizza  49.98");
-    assert_eq!(lines[1], "1 ×  16-Piece Parmesan Bread Bites   6.99");
-    assert_eq!(lines[2], "                          Discount  -5.00");
-    assert_eq!(lines[3], "                               Tax   4.91");
-    assert_eq!(lines[4], "                       Total (USD)  56.88");
-    assert_eq!(lines[5], "Ready in about 9-19 minutes.");
-    assert_eq!(lines[6], "! Note from the store: Coupon 9193 doesn't apply");
+    assert_eq!(
+        lines[0],
+        "2 ×  Large (14\") Hand Tossed Pizza                 49.98"
+    );
+    assert_eq!(
+        lines[1],
+        "     Pepperoni, No Cheese, Robust Inspired Tomato"
+    );
+    assert_eq!(lines[2], "     Sauce");
+    assert_eq!(
+        lines[3],
+        "1 ×  16-Piece Parmesan Bread Bites                  6.99"
+    );
+    assert_eq!(
+        lines[4],
+        "                                         Discount  -5.00"
+    );
+    assert_eq!(
+        lines[5],
+        "                                              Tax   4.91"
+    );
+    assert_eq!(
+        lines[6],
+        "                                      Total (USD)  56.88"
+    );
+    assert_eq!(lines[7], "Ready in about 9-19 minutes.");
+    assert_eq!(lines[8], "✓ Coupon 9193 applied.");
+    assert_eq!(
+        lines[9],
+        "! Coupon 3057 doesn't apply: the order doesn't have what it needs."
+    );
+    assert_eq!(lines[10], "! Note from the store: ServiceMethodNotAllowed");
     assert!(!text.contains("Delivery fee"));
     assert!(raw.contains(&paint(HEADING, "56.88")));
 }

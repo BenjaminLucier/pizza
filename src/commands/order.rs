@@ -1,56 +1,30 @@
-//! `pizza order`: price an order, and with `--place`, order it.
+//! `pizza order`: price an order, and with `--place`, order it. Without `--item`, at a terminal,
+//! the order is put together in a cart first ([`build`]).
+
+mod build;
+mod cart;
 
 use std::io::{self, IsTerminal};
 
 use anyhow::{Context, Result, bail};
-use inquire::{InquireError, Password, PasswordDisplayMode, Text};
+use inquire::{CustomType, InquireError, Password, PasswordDisplayMode, Select, Text};
 
 use crate::Ctx;
 use crate::chain::{Chain, Quote};
 use crate::cli::{OrderArgs, Pay};
-use crate::model::{Address, Card, Customer, Order, Payment, ServiceMethod};
+use crate::model::{Address, Card, Customer, Money, Order, Payment, ServiceMethod};
 use crate::output;
 use crate::theme::{self, INFO, paint};
 
 pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Result<()> {
-    let method = if args.carryout {
-        ServiceMethod::Carryout
-    } else {
-        ServiceMethod::Delivery
-    };
-    let store = ctx.store(args.store.as_deref());
-    let address = match ctx.address(args.address.as_deref()) {
-        Ok(address) => address,
-        // Carryout from a known store needs no address.
-        Err(_) if method == ServiceMethod::Carryout && store.is_some() => Address::default(),
-        Err(error) => return Err(error),
-    };
-
-    let (store_id, address) = if let Some(store) = store {
-        (store, address)
-    } else {
-        let search =
-            output::waiting("Finding a store", chain.find_stores(&address, method)).await?;
-        // For later, the nearest store will do: Domino's says if it isn't open then.
-        let store = search
-            .stores
-            .iter()
-            .find(|s| s.open || args.at.is_some())
-            .context(if args.at.is_some() {
-                "no store near that address"
-            } else {
-                "no store near that address is taking orders right now: order for later with --at"
-            })?;
-        if !ctx.json {
-            output::note(&format!(
-                "Ordering from {} store {} ({})",
-                chain.info().name,
-                paint(theme::ACCENT, &store.id),
-                store.address
-            ))?;
-        }
-        (store.id.clone(), search.address)
-    };
+    // No items: build the order in a cart, which needs someone at a terminal to ask.
+    let in_cart = args.items.is_empty();
+    if in_cart && (ctx.json || !io::stdin().is_terminal() || !io::stderr().is_terminal()) {
+        bail!(
+            "give at least one --item, or run `pizza order` at a terminal to choose from the menu"
+        );
+    }
+    let (store_id, address, method) = where_from(chain, ctx, &args).await?;
 
     let customer = customer(ctx, &args);
     let order = Order {
@@ -64,10 +38,39 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         at: args.at,
     };
 
-    let quote = output::waiting("Pricing the order", chain.price(&order)).await?;
-    output::receipt(ctx, quote.receipt())?;
+    let (order, quote) = if in_cart {
+        let menu = output::waiting("Reading the menu", chain.menu(&order.store_id)).await?;
+        let Some((cart, quote)) = build::build(chain, &menu, &order).await? else {
+            output::note("Nothing was ordered.")?;
+            return Ok(());
+        };
+        let order = cart.order(&order);
+        // The cart has just shown it at the terminal; print the result again only for a file
+        // or pipe, which is where the command's result goes.
+        if !io::stdout().is_terminal() {
+            output::receipt(ctx, quote.receipt())?;
+        }
+        output::note(&format!(
+            "\nThe same order, to run again or put in a script:\n  {}",
+            paint(INFO, cart.command(&order))
+        ))?;
+        (order, quote)
+    } else {
+        let quote = output::waiting("Pricing the order", chain.price(&order)).await?;
+        output::receipt(ctx, quote.receipt())?;
+        (order, quote)
+    };
 
-    if !args.place {
+    // From the cart, checking out asks how to pay; flags still decide when they're given.
+    let (pay, tip) = if in_cart && !args.place {
+        let Some(chosen) = checkout()? else {
+            output::note("Nothing was ordered.")?;
+            return Ok(());
+        };
+        chosen
+    } else if args.place {
+        (args.pay, args.tip)
+    } else {
         if !ctx.json {
             output::note(&format!(
                 "\nNothing was ordered. Add {} to order it.",
@@ -75,7 +78,7 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
             ))?;
         }
         return Ok(());
-    }
+    };
 
     let missing = customer.missing();
     if !missing.is_empty() {
@@ -84,11 +87,11 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
             missing.join(", ")
         );
     }
-    let payment = match args.pay {
+    let payment = match pay {
         Some(Pay::Cash) => Payment::Cash,
         Some(Pay::Card) => {
             let card = read_card(&order.address.postal_code)?;
-            Payment::Card(match args.tip {
+            Payment::Card(match tip {
                 Some(tip) => card.with_tip(tip),
                 None => card,
             })
@@ -116,6 +119,78 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
 
     let placed = output::waiting("Placing the order", chain.place(&quote, &payment)).await?;
     output::placed(ctx, &placed, &customer.phone)
+}
+
+/// The store to order from, the address it goes to, and how it's served: the store given or set
+/// in the config file, else the nearest one taking orders.
+async fn where_from<C: Chain>(
+    chain: &C,
+    ctx: &Ctx,
+    args: &OrderArgs,
+) -> Result<(String, Address, ServiceMethod)> {
+    let method = if args.carryout {
+        ServiceMethod::Carryout
+    } else {
+        ServiceMethod::Delivery
+    };
+    let store = ctx.store(args.store.as_deref());
+    let address = match ctx.address(args.address.as_deref()) {
+        Ok(address) => address,
+        // Carryout from a known store needs no address.
+        Err(_) if method == ServiceMethod::Carryout && store.is_some() => Address::default(),
+        Err(error) => return Err(error),
+    };
+
+    if let Some(store) = store {
+        return Ok((store, address, method));
+    }
+    {
+        let search =
+            output::waiting("Finding a store", chain.find_stores(&address, method)).await?;
+        // For later, the nearest store will do: Domino's says if it isn't open then.
+        let store = search
+            .stores
+            .iter()
+            .find(|s| s.open || args.at.is_some())
+            .context(if args.at.is_some() {
+                "no store near that address"
+            } else {
+                "no store near that address is taking orders right now: order for later with --at"
+            })?;
+        if !ctx.json {
+            output::note(&format!(
+                "Ordering from {} store {} ({})",
+                chain.info().name,
+                paint(theme::ACCENT, &store.id),
+                store.address
+            ))?;
+        }
+        Ok((store.id.clone(), search.address, method))
+    }
+}
+
+/// Asks how to pay for the cart, and the tip for a card. `None` for not ordering now.
+fn checkout() -> Result<Option<(Option<Pay>, Option<Money>)>> {
+    let choices = vec!["Pay by card", "Pay cash", "Don't order now"];
+    let how = Select::new("Order it?", choices)
+        .without_filtering()
+        .with_help_message("nothing is ordered until you type yes at the end")
+        .with_render_config(theme::prompt());
+    let pay = match ask(how.prompt())? {
+        "Pay by card" => Pay::Card,
+        "Pay cash" => Pay::Cash,
+        _ => return Ok(None),
+    };
+    let tip = if pay == Pay::Card {
+        let prompt = CustomType::<Money>::new("Tip for the driver:")
+            .with_default(Money::ZERO)
+            .with_error_message("type an amount, like 5 or 4.50")
+            .with_render_config(theme::prompt());
+        Some(ask(prompt.prompt())?).filter(|tip| *tip != Money::ZERO)
+    } else {
+        None
+    };
+    Ok(Some((Some(pay), tip)))
 }
 
 fn customer(ctx: &Ctx, args: &OrderArgs) -> Customer {
@@ -173,7 +248,7 @@ fn read_card(postal_code: &str) -> Result<Card> {
 
 /// A prompt's answer. Esc or Ctrl-C at a prompt stops the order rather than the program, so the
 /// terminal is left as it was.
-fn ask(answer: Result<String, InquireError>) -> Result<String> {
+fn ask<T>(answer: Result<T, InquireError>) -> Result<T> {
     match answer {
         Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
             bail!("not ordered")
