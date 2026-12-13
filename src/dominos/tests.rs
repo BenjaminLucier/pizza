@@ -366,6 +366,16 @@ async fn will_not_place_without_a_name_and_phone() {
     assert!(sent_to(&requests, "/power/place-order").is_none());
 }
 
+#[test]
+fn each_country_uses_its_own_tracker() {
+    let tracker = |country| {
+        let dominos = Dominos::new(country, &Endpoints::default()).unwrap();
+        dominos.tracker.host_str().unwrap().to_owned()
+    };
+    assert_eq!(tracker(Country::UnitedStates), "tracker.dominos.com");
+    assert_eq!(tracker(Country::Canada), "api.dominos.ca");
+}
+
 #[tokio::test]
 async fn tracks_orders_by_phone() {
     let (server, dominos) = mock().await;

@@ -508,6 +508,15 @@ pub(super) const fn host(country: Country) -> &'static str {
     }
 }
 
+/// Domino's order trackers by country. Each country's tracker only knows its own orders: the US
+/// one answers a Canadian phone number with an empty list.
+pub(super) const fn tracker(country: Country) -> &'static str {
+    match country {
+        Country::UnitedStates => "https://tracker.dominos.com/tracker-presentation-service/",
+        Country::Canada => "https://api.dominos.ca/tracker-presentation-service/",
+    }
+}
+
 /// The value of the tracker's `dpz-market` header.
 pub(super) const fn market(country: Country) -> &'static str {
     match country {
