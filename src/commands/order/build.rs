@@ -333,18 +333,21 @@ fn adjust(
             Choice(code.clone(), name)
         })
         .collect();
-    let adjust = MultiSelect::new("Change how much of a topping, or put one on half?", names)
-        .with_page_size(12)
-        .with_help_message("Space picks the ones to change, Enter when done (none is fine)")
-        .with_formatter(&|picked| {
-            if picked.is_empty() {
-                "no".to_owned()
-            } else {
-                let names: Vec<&str> = picked.iter().map(|c| c.value.1.as_str()).collect();
-                names.join(", ")
-            }
-        })
-        .with_render_config(theme::prompt());
+    let adjust = MultiSelect::new(
+        "Make any topping light, extra or double, or put it on half?",
+        names,
+    )
+    .with_page_size(12)
+    .with_help_message("Enter to skip, or Space to pick toppings to change")
+    .with_formatter(&|picked| {
+        if picked.is_empty() {
+            "no".to_owned()
+        } else {
+            let names: Vec<&str> = picked.iter().map(|c| c.value.1.as_str()).collect();
+            names.join(", ")
+        }
+    })
+    .with_render_config(theme::prompt());
     let Some(to_change) = answer(adjust.prompt())? else {
         return Ok(changes);
     };
