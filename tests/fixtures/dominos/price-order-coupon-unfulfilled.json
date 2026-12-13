@@ -1,0 +1,201 @@
+{
+  "Order": {
+    "Address": {
+      "Street": "222 2ND ST",
+      "City": "SAN FRANCISCO",
+      "Region": "CA",
+      "PostalCode": "94105",
+      "Type": "House"
+    },
+    "Coupons": [
+      {
+        "Code": "3057",
+        "Qty": 1,
+        "ID": 1,
+        "Status": 1,
+        "StatusItems": [
+          {
+            "Code": "Unfulfilled"
+          }
+        ]
+      }
+    ],
+    "CustomerID": "",
+    "Email": "",
+    "Extension": "",
+    "FirstName": "",
+    "LastName": "",
+    "LanguageCode": "en",
+    "OrderChannel": "OLO",
+    "OrderID": "ctGe73r_jUco8DZPUiy-",
+    "OrderMethod": "Web",
+    "OrderTaker": "pizza/0.1.1",
+    "Payments": [],
+    "Phone": "",
+    "PhonePrefix": "",
+    "ServiceMethod": "Carryout",
+    "SourceOrganizationURI": "order.dominos.com",
+    "StoreID": "7764",
+    "Tags": {},
+    "Version": "1.0",
+    "NoCombine": true,
+    "Partners": {},
+    "metaData": {
+      "calculateNutrition": true,
+      "contactless": true,
+      "prop65Warning": true,
+      "PiePassPickup": false
+    },
+    "IP": "24.141.117.20",
+    "UserAgent": "pizza/0.1.1",
+    "Market": "UNITED_STATES",
+    "Currency": "USD",
+    "Promotions": {
+      "Redeemable": [],
+      "Valid": []
+    },
+    "Status": 1,
+    "StatusItems": [
+      {
+        "Code": "AutoAddedOrderId"
+      }
+    ],
+    "AdvanceOrderID": "6bd5ff49-e277-4bbb-8f42-8fad654066ab",
+    "Amounts": {
+      "Menu": 19.99,
+      "Discount": 0,
+      "Surcharge": 0,
+      "DeliveryFee": 0,
+      "Adjustment": 0,
+      "Net": 19.99,
+      "Tax": 1.72,
+      "Tax1": 1.72,
+      "Tax2": 0,
+      "Bottle": 0,
+      "Customer": 21.71,
+      "Payment": 21.71,
+      "RoundingAdjustment": 0
+    },
+    "EstimatedWaitMinutes": "16-26",
+    "BusinessDate": "2026-12-13",
+    "PulseOrderGuid": "ad2d7664-5033-451c-98d9-9aaabb491fd8",
+    "PriceOrderTime": "2026-12-13 21:04:27",
+    "PriceOrderMs": 668,
+    "PricingFlag": "0",
+    "AmountsBreakdown": {
+      "FoodAndBeverage": "19.99",
+      "Adjustment": "0.00",
+      "Surcharge": "0.00",
+      "DeliveryFee": "0.00",
+      "Tax": 1.72,
+      "Tax1": 1.72,
+      "Tax2": 0,
+      "Tax3": 0,
+      "Tax4": 0,
+      "Tax5": 0,
+      "Bottle": 0,
+      "Customer": 21.71,
+      "RoundingAdjustment": 0,
+      "Cash": 0,
+      "Savings": "0.00"
+    },
+    "Products": [
+      {
+        "ID": 1,
+        "Code": "14SCREEN",
+        "Qty": 1,
+        "CategoryCode": "Pizza",
+        "SizeCode": "14",
+        "FlavorCode": "HANDTOSS",
+        "SpecialtyCode": "PIZZA",
+        "Price": 19.99,
+        "Amount": 19.99,
+        "Status": 0,
+        "LikeProductID": 0,
+        "Name": "Large (14\") Hand Tossed Pizza",
+        "IsNew": true,
+        "NeedsCustomization": false,
+        "AutoRemove": false,
+        "Fulfilled": false,
+        "SideOptions": [],
+        "Tags": {},
+        "Options": {
+          "P": {
+            "1/1": "1"
+          },
+          "C": {
+            "1/1": "0"
+          }
+        },
+        "descriptions": [
+          {
+            "portionCode": "1/1",
+            "value": "Pepperoni, No Cheese, Robust Inspired Tomato Sauce, Garlic Crust Seasoning"
+          }
+        ]
+      },
+      {
+        "CategoryCode": "Pizza",
+        "FlavorCode": null,
+        "SizeCode": "12",
+        "SpecialtyCode": null,
+        "Qty": 1,
+        "NeedsCustomization": true,
+        "AutoRemove": true,
+        "Status": 1,
+        "StatusItems": [
+          {
+            "Code": "AutoAddedProduct"
+          }
+        ],
+        "ID": 75868531,
+        "Code": ""
+      }
+    ],
+    "Fulfiller": {
+      "1": [
+        {
+          "ProductLineID": "75868531",
+          "Messages": {
+            "Pizza": {
+              "CategoryCode": "Pizza",
+              "FlavorCode": null,
+              "SizeCode": "12",
+              "SpecialtyCode": null,
+              "RequiredQty": 1,
+              "MatchedQty": 0
+            }
+          }
+        }
+      ]
+    }
+  },
+  "Status": 1,
+  "nutritionInfo": {
+    "1": {
+      "servingSize": "1 slice (1/8 of pizza)",
+      "calories": {
+        "label": "Calories",
+        "value": "229.34",
+        "defaultText": "230 Calories / 1 slice (1/8 of pizza)"
+      }
+    }
+  },
+  "Offer": {
+    "CouponList": [],
+    "ProductOffer": ""
+  },
+  "EmailHash": null,
+  "SuggestedState": {
+    "CouponLineID": "1",
+    "PageCodes": [
+      "Pizza"
+    ]
+  },
+  "NeedsInStoreProcessing": false,
+  "StatusItems": [
+    {
+      "Code": "Warning"
+    }
+  ]
+}

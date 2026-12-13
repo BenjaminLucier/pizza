@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::model::Money;
+use crate::model::{Money, ServiceMethod};
 
 /// A store's menu. Menus differ between stores, so read the one for the store you order from.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -29,6 +29,9 @@ pub(crate) struct MenuItem {
     pub(crate) price: Money,
     /// Which group of toppings goes on it, if any.
     pub(crate) topping_group: Option<String>,
+    /// The codes of the toppings it comes with, such as sauce and cheese on a pizza. An order
+    /// keeps them unless it takes one off.
+    pub(crate) default_toppings: Vec<String>,
 }
 
 /// A topping, sauce or side that can go on an item.
@@ -47,6 +50,29 @@ pub(crate) struct Coupon {
     pub(crate) name: String,
     /// Its price, if it has a fixed one.
     pub(crate) price: Option<Money>,
+    /// How the order must be served for it to apply. Empty when the chain doesn't say.
+    pub(crate) service_methods: Vec<ServiceMethod>,
+    /// It can't be combined with any other coupon.
+    pub(crate) exclusive: bool,
+    /// Codes of the coupons it can't be combined with.
+    pub(crate) not_combinable_with: Vec<String>,
+}
+
+impl Coupon {
+    /// Whether it can apply to an order served this way.
+    pub(crate) fn allows(&self, method: ServiceMethod) -> bool {
+        self.service_methods.is_empty() || self.service_methods.contains(&method)
+    }
+
+    /// Whether an order can have both coupons.
+    pub(crate) fn combines_with(&self, other: &Coupon) -> bool {
+        let refuses = |a: &Coupon, b: &Coupon| {
+            a.not_combinable_with
+                .iter()
+                .any(|code| code.eq_ignore_ascii_case(&b.code))
+        };
+        !self.exclusive && !other.exclusive && !refuses(self, other) && !refuses(other, self)
+    }
 }
 
 impl Menu {
@@ -98,7 +124,7 @@ fn matches(words: &[String], fields: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Menu, MenuItem, Money, Topping};
+    use super::{Coupon, Menu, MenuItem, Money, ServiceMethod, Topping};
 
     fn menu() -> Menu {
         let item = |code: &str, name: &str, cents| MenuItem {
@@ -107,6 +133,7 @@ mod tests {
             category: "Pizza".into(),
             price: Money::from_cents(cents),
             topping_group: Some("Pizza".into()),
+            default_toppings: vec!["X".into(), "C".into()],
         };
         Menu {
             items: vec![
@@ -145,5 +172,37 @@ mod tests {
         let item = menu.item("14screen").unwrap();
         assert_eq!(menu.toppings_for(item)[0].name, "Pepperoni");
         assert!(menu.item("nope").is_none());
+    }
+
+    #[test]
+    fn coupons_say_how_they_are_served_and_what_they_combine_with() {
+        let coupon = |code: &str| Coupon {
+            code: code.into(),
+            ..Coupon::default()
+        };
+        let carryout_only = Coupon {
+            service_methods: vec![ServiceMethod::Carryout],
+            not_combinable_with: vec!["2013".into()],
+            ..coupon("5195")
+        };
+        assert!(carryout_only.allows(ServiceMethod::Carryout));
+        assert!(!carryout_only.allows(ServiceMethod::Delivery));
+        assert!(
+            coupon("9193").allows(ServiceMethod::Delivery),
+            "unknown means any"
+        );
+
+        assert!(!carryout_only.combines_with(&coupon("2013")));
+        assert!(
+            !coupon("2013").combines_with(&carryout_only),
+            "either side can refuse"
+        );
+        assert!(carryout_only.combines_with(&coupon("9193")));
+        let exclusive = Coupon {
+            exclusive: true,
+            ..coupon("1126")
+        };
+        assert!(!exclusive.combines_with(&coupon("9193")));
+        assert!(!coupon("9193").combines_with(&exclusive));
     }
 }

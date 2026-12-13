@@ -42,4 +42,6 @@ record() {
 
 record screenshots dark "Catppuccin Mocha"
 record screenshots light "Catppuccin Latte"
+record cart dark "Catppuccin Mocha"
+record cart light "Catppuccin Latte"
 record demo dark "Catppuccin Mocha"

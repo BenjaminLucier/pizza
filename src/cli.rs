@@ -88,7 +88,8 @@ pub(crate) struct MenuArgs {
 pub(crate) struct OrderArgs {
     /// An item: CODE[*QTY][,TOPPING[=AMOUNT][@PORTION]]..., like '14SCREEN*2,P=extra,M@left'.
     /// Repeat for more. `pizza menu` lists codes; `pizza menu --toppings CODE` lists toppings.
-    #[arg(long = "item", short, required = true, value_name = "ITEM")]
+    /// Leave out at a terminal to build the order in a cart, choosing from the menu.
+    #[arg(long = "item", short, value_name = "ITEM")]
     pub(crate) items: Vec<Item>,
     /// A coupon code. Repeat for more. `pizza menu --coupons` lists them.
     #[arg(long = "coupon", value_name = "CODE")]
