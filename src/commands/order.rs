@@ -50,9 +50,12 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         if !io::stdout().is_terminal() {
             output::receipt(ctx, quote.receipt())?;
         }
+        let country =
+            Some(chain.country()).filter(|c| *c != ctx.config.country.unwrap_or_default());
+        let command = cart.command(&order, args.address.as_deref(), country);
         output::note(&format!(
             "\nThe same order, to run again or put in a script:\n  {}",
-            paint(INFO, cart.command(&order))
+            paint(INFO, command)
         ))?;
         (order, quote)
     } else {
