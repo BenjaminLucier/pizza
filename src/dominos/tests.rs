@@ -352,7 +352,14 @@ async fn places_exactly_the_priced_order_with_a_card_and_tip() {
     ] {
         quote.order[key] = value.into();
     }
-    let card = Card::new("4111 1111 1111 1111", "12/30", "123", "94105").unwrap();
+    let card = Card::new(
+        "4111 1111 1111 1111",
+        "12/30",
+        "123",
+        "94105",
+        jiff::civil::date(2026, 12, 23),
+    )
+    .unwrap();
     let payment = Payment::Card(card.with_tip(Money::from_cents(500)));
     let placed = dominos.place(&quote, &payment).await.unwrap();
     assert_eq!(placed.order_id, "ExampleOrderId00001");
