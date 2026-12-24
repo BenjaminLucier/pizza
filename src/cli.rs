@@ -119,7 +119,8 @@ pub(crate) struct OrderArgs {
     /// Works while the store is closed.
     #[arg(long, value_name = "TIME", value_parser = parse_at)]
     pub(crate) at: Option<jiff::civil::DateTime>,
-    /// Actually order it. Without this, the order is only priced.
+    /// Actually order it. Without this, the order is only priced. With --json, this prints two
+    /// JSON documents: the receipt, then the placed order.
     #[arg(long)]
     pub(crate) place: bool,
     /// How to pay when placing. A card is asked for at a hidden prompt, never as a flag.
@@ -170,6 +171,15 @@ mod tests {
     #[test]
     fn the_command_line_is_well_formed() {
         super::Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn help_says_that_placing_prints_two_json_documents() {
+        let mut cli = super::Cli::command();
+        let order = cli.find_subcommand_mut("order").unwrap();
+        let help = order.render_long_help().to_string();
+        let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains("two JSON documents"), "{help}");
     }
 
     #[test]
