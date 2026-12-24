@@ -191,7 +191,7 @@ fn luhn(number: &str) -> bool {
 
 /// `MM/YY`, `MMYY`, `MM/YYYY` or `MMYYYY` as `MMYY`.
 fn expiry(text: &str) -> Result<String, Error> {
-    let bad = || Error::Invalid(format!("can't read the expiry {text:?}: write it as MM/YY"));
+    let bad = || Error::Invalid("can't read that expiry: write it as MM/YY".into());
     let d = digits(text);
     let (month, year) = match d.len() {
         4 => (&d[..2], &d[2..]),
@@ -222,6 +222,14 @@ mod tests {
         assert_eq!(expiry("12/2030").unwrap(), "1230");
         assert!(expiry("13/30").is_err());
         assert!(expiry("1230x7").is_err());
+    }
+
+    #[test]
+    fn a_card_number_typed_as_the_expiry_stays_out_of_the_error() {
+        let number = "4111111111111111";
+        let error = Card::new(number, number, "123", "94105").unwrap_err();
+        assert!(!error.to_string().contains("4111"), "{error}");
+        assert!(!format!("{error:?}").contains("4111"), "{error:?}");
     }
 
     #[test]
