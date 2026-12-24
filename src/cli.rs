@@ -125,7 +125,7 @@ pub(crate) struct OrderArgs {
     /// How to pay when placing. A card is asked for at a hidden prompt, never as a flag.
     #[arg(long, value_enum, requires = "place")]
     pub(crate) pay: Option<Pay>,
-    /// A tip added to a card payment, like 5 or 4.50.
+    /// A tip added to a card payment, like 5 or 4.50. A cash tip is given at the door instead.
     #[arg(long, requires = "place", value_name = "AMOUNT")]
     pub(crate) tip: Option<Money>,
     /// Don't ask before ordering. Without a terminal to ask on, --yes is required.

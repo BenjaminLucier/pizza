@@ -101,6 +101,9 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         }
         None => bail!("say how you'll pay: --pay cash or --pay card"),
     };
+    if let Some(text) = left_out_tip(pay, tip) {
+        output::warning(&text)?;
+    }
     let receipt = quote.receipt();
     let total = payment.total(receipt.total);
 
@@ -122,6 +125,14 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
 
     let placed = place(chain, &quote, &payment).await?;
     output::placed(ctx, &placed, &customer.phone)
+}
+
+/// What to warn about a tip that paying this way leaves out of the order.
+fn left_out_tip(pay: Option<Pay>, tip: Option<Money>) -> Option<String> {
+    let tip = tip.filter(|tip| pay == Some(Pay::Cash) && *tip != Money::ZERO)?;
+    Some(format!(
+        "a cash tip is given at the door: the {tip} isn't part of the order"
+    ))
 }
 
 /// Places the order, and says so when a failure leaves it unknown whether the chain took it.
