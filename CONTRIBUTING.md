@@ -20,11 +20,12 @@ roles in `src/theme.rs` (never a colour picked by hand). Results go to stdout an
 ## Building
 
 Any stable Rust from 1.88 on (the `rust-version` in `Cargo.toml`) builds the crates; the tests
-and lints use the latest stable. Install [just](https://just.systems) and
-[cargo-nextest](https://nexte.st), then:
+and lints use the latest stable. Install [just](https://just.systems),
+[cargo-nextest](https://nexte.st) and
+[cargo-deny](https://embarkstudios.github.io/cargo-deny/), then:
 
 ```sh
-just check                           # everything CI fails on
+just check                           # what CI runs, but for the MSRV build and zizmor
 cargo run -- --help
 cargo run -- stores 10001
 ```
@@ -83,7 +84,7 @@ the countries, so two people don't build the same one. Then:
    `tests/fixtures/<chain>/`, the request payloads the chain expects, its refusals, and that
    placing sends the priced order. `src/commands/order/tests.rs` shows the guarantees every chain
    gets from the shared order flow.
-5. **Document it**: the chain's row in the README, and the bug template's chain list.
+5. **Document it**: the README's introduction, and the bug template's chain list.
 
 ## Commit messages and PR titles
 

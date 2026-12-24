@@ -76,9 +76,8 @@ country = "us"        # or "ca"
 store = "7764"        # optional: a store of that chain; without it, the nearest open one
 ```
 
-`pizza config show` prints what the commands will use. Flags win over the file, and
-`PIZZA_NAME`, `PIZZA_EMAIL`, `PIZZA_PHONE`, `PIZZA_CHAIN`, `PIZZA_COUNTRY` and `PIZZA_CONFIG` work
-too.
+`pizza config show` prints what the file sets. Flags win over the file, and so do `PIZZA_NAME`,
+`PIZZA_EMAIL`, `PIZZA_PHONE`, `PIZZA_CHAIN` and `PIZZA_COUNTRY`; `PIZZA_CONFIG` names another file.
 
 ## Use
 

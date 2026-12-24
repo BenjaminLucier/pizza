@@ -36,7 +36,7 @@ pub(crate) enum Error {
         codes: Vec<String>,
     },
 
-    /// The store isn't taking orders for now. Ordering for later may still work.
+    /// The store isn't taking orders right now. Ordering for later may still work.
     #[error("the {chain} store is closed right now: order for later with --at, like --at 18:30")]
     StoreClosed { chain: &'static str },
 
