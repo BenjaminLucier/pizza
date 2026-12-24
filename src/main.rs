@@ -96,8 +96,15 @@ async fn run(cli: Cli) -> Result<()> {
     }
 }
 
-/// Whether a write failed because whoever reads the output has stopped.
+/// Whether a write failed because whoever reads the output has stopped. A connection to a chain
+/// can break the same way, and that is an error.
 fn is_broken_pipe(error: &anyhow::Error) -> bool {
+    if error
+        .chain()
+        .any(|cause| cause.downcast_ref::<error::Error>().is_some())
+    {
+        return false;
+    }
     error
         .chain()
         .filter_map(|cause| cause.downcast_ref::<io::Error>())
@@ -143,6 +150,8 @@ fn config_command(action: Option<&ConfigAction>, path: &Path) -> Result<()> {
 mod tests {
     use std::io;
 
+    use crate::error::Error;
+
     #[test]
     fn only_a_closed_pipe_ends_quietly() {
         let closed = anyhow::Error::from(io::Error::from(io::ErrorKind::BrokenPipe));
@@ -152,5 +161,32 @@ mod tests {
         assert!(!super::is_broken_pipe(&anyhow::anyhow!(
             "the store is closed"
         )));
+    }
+
+    #[tokio::test]
+    async fn a_chain_closing_the_connection_is_an_error() {
+        struct Closed;
+        impl reqwest::dns::Resolve for Closed {
+            fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+                Box::pin(async { Err(io::Error::from(io::ErrorKind::BrokenPipe).into()) })
+            }
+        }
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .dns_resolver(Closed)
+            .build()
+            .unwrap();
+        let source = client.get("http://chain.test").send().await.unwrap_err();
+        let lost = anyhow::Error::from(Error::Http {
+            chain: "Fake Pizza",
+            source,
+        });
+        assert!(
+            lost.chain()
+                .any(|cause| cause.downcast_ref::<io::Error>().is_some()),
+            "the test needs the closed pipe in the chain: {lost:?}"
+        );
+        assert!(!super::is_broken_pipe(&lost));
+        assert!(!super::is_broken_pipe(&lost.context("placing the order")));
     }
 }
