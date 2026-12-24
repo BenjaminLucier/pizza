@@ -293,19 +293,18 @@ impl From<WireMenu> for Menu {
     }
 }
 
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub(super) struct WireAmounts {
-    #[serde(deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "null_default")]
     pub(super) discount: Money,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "null_default")]
     pub(super) surcharge: Money,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "null_default")]
     pub(super) delivery_fee: Money,
-    #[serde(deserialize_with = "null_default")]
+    #[serde(default, deserialize_with = "null_default")]
     pub(super) tax: Money,
-    /// What the customer pays, before any tip.
-    #[serde(deserialize_with = "null_default")]
+    /// What the customer pays, before any tip. Required: without it the order isn't priced.
     pub(super) customer: Money,
 }
 
