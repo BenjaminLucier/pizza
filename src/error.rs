@@ -11,6 +11,10 @@ pub(crate) enum Error {
         source: reqwest::Error,
     },
 
+    /// The chain redirected the request to another origin, which was sent nothing.
+    #[error("{chain} redirected the request to another server, {origin}: not following it")]
+    Redirected { chain: &'static str, origin: String },
+
     /// The chain answered with an HTTP error status.
     #[error("{chain} answered {status} for {url}")]
     Status {
@@ -63,7 +67,7 @@ impl Error {
         match self {
             Self::Http { source, .. } => !source.is_connect(),
             Self::Status { status, .. } => *status >= 500,
-            Self::Decode { .. } => true,
+            Self::Redirected { .. } | Self::Decode { .. } => true,
             Self::Rejected { .. }
             | Self::StoreClosed { .. }
             | Self::StoreUnreachable { .. }
