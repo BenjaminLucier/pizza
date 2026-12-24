@@ -160,6 +160,28 @@ async fn prices_an_order_with_the_payload_domino_s_expects() {
 }
 
 #[tokio::test]
+async fn an_answer_without_a_total_is_an_error_not_a_free_order() {
+    let mut no_total = fixture("price-order.json");
+    no_total["Order"]["Amounts"]
+        .as_object_mut()
+        .unwrap()
+        .remove("Customer");
+    let mut null_total = fixture("price-order.json");
+    null_total["Order"]["Amounts"]["Customer"] = Value::Null;
+    let mut no_amounts = fixture("price-order.json");
+    no_amounts["Order"]["Amounts"] = Value::Null;
+    for body in [no_total, null_total, no_amounts, json!({ "Status": 0 })] {
+        let (server, dominos) = mock().await;
+        Mock::given(path("/power/price-order"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+        let priced = dominos.price(&order(ada())).await;
+        assert!(matches!(priced, Err(Error::Decode { .. })), "{priced:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_refusal_names_domino_s_codes_without_its_bookkeeping() {
     let (server, dominos) = mock().await;
     let refusal = json!({
