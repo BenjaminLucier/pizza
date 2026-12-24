@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{Amount, Coupon, Item, Menu, MenuItem, Order, Portion, ServiceMethod};
+use clap::ValueEnum;
+
+use crate::model::{Amount, Country, Coupon, Item, Menu, MenuItem, Order, Portion, ServiceMethod};
 
 /// What's in the cart.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -29,11 +31,24 @@ impl Cart {
     }
 
     /// The `pizza order` command that orders the same thing, to run again or put in a script.
-    pub(crate) fn command(&self, order: &Order) -> String {
+    /// `address` and `country` are the ones given for this order in place of the config file's.
+    pub(crate) fn command(
+        &self,
+        order: &Order,
+        address: Option<&str>,
+        country: Option<Country>,
+    ) -> String {
         let mut words = vec!["pizza order".to_owned()];
+        if let Some(country) = country.and_then(|c| c.to_possible_value()) {
+            words.push(format!("--country {}", country.get_name()));
+        }
         words.push(format!("--store {}", quote(&order.store_id)));
-        if order.service_method == ServiceMethod::Carryout {
-            words.push("--carryout".into());
+        match (order.service_method, address) {
+            (ServiceMethod::Carryout, _) => words.push("--carryout".into()),
+            (ServiceMethod::Delivery, Some(address)) => {
+                words.push(format!("--address {}", quote(address)));
+            }
+            (ServiceMethod::Delivery, None) => {}
         }
         for item in &self.items {
             words.push(format!("--item {}", quote(&item.to_string())));
@@ -162,7 +177,7 @@ mod tests {
 
     use super::{Cart, conflict, coupons_for, quote, ticked, toppings};
     use crate::model::{
-        Address, Amount, Coupon, Customer, Item, Menu, MenuItem, Money, Order, Portion,
+        Address, Amount, Country, Coupon, Customer, Item, Menu, MenuItem, Money, Order, Portion,
         ServiceMethod,
     };
 
@@ -288,11 +303,35 @@ mod tests {
             notes: "Ring twice, it's loud".into(),
         };
         assert_eq!(
-            cart.command(&cart.order(&base)),
+            cart.command(&cart.order(&base), None, None),
             "pizza order --store 7764 --carryout --item '14SCREEN*2,C=none,P=extra@left' \
              --coupon 9193 --notes 'Ring twice, it'\\''s loud'"
         );
         assert_eq!(quote("14SCREEN"), "14SCREEN");
         assert_eq!(quote(""), "''");
+    }
+
+    #[test]
+    fn the_command_keeps_the_address_and_country_given_for_this_order() {
+        let base = Order {
+            store_id: "10391".into(),
+            service_method: ServiceMethod::Delivery,
+            address: Address::default(),
+            customer: Customer::default(),
+            items: Vec::new(),
+            coupons: Vec::new(),
+            instructions: String::new(),
+            at: None,
+        };
+        let cart = Cart {
+            items: vec!["14SCREEN".parse::<Item>().unwrap()],
+            ..Cart::default()
+        };
+        let address = "290 Bremner Blvd, Toronto, ON M5V 3L9";
+        assert_eq!(
+            cart.command(&cart.order(&base), Some(address), Some(Country::Canada)),
+            "pizza order --country ca --store 10391 \
+             --address '290 Bremner Blvd, Toronto, ON M5V 3L9' --item 14SCREEN"
+        );
     }
 }
