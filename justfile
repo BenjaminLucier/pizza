@@ -2,8 +2,8 @@
 default:
     @just --list
 
-# The full gate: everything CI fails on.
-check: lint test
+# The full gate: everything CI fails on, but for the oldest-Rust build and the workflow audit.
+check: lint test deny
     cargo fmt --all --check
 
 # Format everything.

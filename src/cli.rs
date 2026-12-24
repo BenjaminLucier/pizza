@@ -157,7 +157,7 @@ pub(crate) enum Pay {
 pub(crate) enum ConfigAction {
     /// Print the config file's path.
     Path,
-    /// Print the config the commands would use.
+    /// Print what the config file sets.
     Show,
     /// Write a commented config file to fill in, if there isn't one.
     Init,

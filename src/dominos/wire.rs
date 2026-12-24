@@ -561,7 +561,7 @@ const BOOKKEEPING: &[&str] = &[
 const FULFILLED: &str = "Fulfilled";
 const UNFULFILLED: &str = "Unfulfilled";
 
-/// What Domino's says when the store isn't taking orders for now.
+/// What Domino's says when the store isn't taking orders right now.
 pub(super) const STORE_CLOSED: &str = "StoreClosed";
 
 /// What Domino's says when it can't reach the store's own system.
