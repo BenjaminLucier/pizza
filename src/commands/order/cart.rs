@@ -135,22 +135,31 @@ pub(crate) fn ticked(
     ticked
 }
 
-/// The coupons that could go on an order served this way: the store's coupons for it, those
-/// already in the cart first.
-pub(crate) fn coupons_for<'m>(
-    menu: &'m Menu,
-    method: ServiceMethod,
-    chosen: &[String],
-) -> Vec<&'m Coupon> {
-    let mut coupons: Vec<&Coupon> = menu.coupons.iter().filter(|c| c.allows(method)).collect();
-    coupons.sort_by_key(|c| {
-        (
-            !chosen.iter().any(|code| code.eq_ignore_ascii_case(&c.code)),
-            c.price.is_none(),
-            c.price,
-            c.code.clone(),
-        )
-    });
+/// The coupons that could go on an order served this way: those already in the cart, whether or
+/// not the menu lists them, then the store's coupons for it.
+pub(crate) fn coupons_for(menu: &Menu, method: ServiceMethod, chosen: &[String]) -> Vec<Coupon> {
+    let is_chosen = |c: &Coupon| chosen.iter().any(|code| code.eq_ignore_ascii_case(&c.code));
+    let listed = |code: &str| {
+        menu.coupons
+            .iter()
+            .any(|c| c.code.eq_ignore_ascii_case(code))
+    };
+    let unlisted = chosen
+        .iter()
+        .filter(|code| !listed(code))
+        .map(|code| Coupon {
+            code: code.clone(),
+            name: "not on this store's menu".into(),
+            ..Coupon::default()
+        });
+    let mut coupons: Vec<Coupon> = menu
+        .coupons
+        .iter()
+        .filter(|c| c.allows(method) || is_chosen(c))
+        .cloned()
+        .chain(unlisted)
+        .collect();
+    coupons.sort_by_key(|c| (!is_chosen(c), c.price.is_none(), c.price, c.code.clone()));
     coupons
 }
 
@@ -256,11 +265,27 @@ mod tests {
             ],
             ..Menu::default()
         };
-        let list: Vec<&str> = coupons_for(&menu, ServiceMethod::Delivery, &codes(&["3057"]))
-            .iter()
-            .map(|c| c.code.as_str())
-            .collect();
+        let coupons = coupons_for(&menu, ServiceMethod::Delivery, &codes(&["3057"]));
+        let list: Vec<&str> = coupons.iter().map(|c| c.code.as_str()).collect();
         assert_eq!(list, ["3057", "9193", "1126"]);
+    }
+
+    #[test]
+    fn a_chosen_coupon_the_list_would_leave_out_stays_on_it() {
+        let menu = Menu {
+            coupons: vec![
+                coupon("9193", Some(699)),
+                Coupon {
+                    service_methods: vec![ServiceMethod::Carryout],
+                    ..coupon("5195", Some(799))
+                },
+            ],
+            ..Menu::default()
+        };
+        let chosen = codes(&["MAILED1", "5195"]);
+        let coupons = coupons_for(&menu, ServiceMethod::Delivery, &chosen);
+        let list: Vec<&str> = coupons.iter().map(|c| c.code.as_str()).collect();
+        assert_eq!(list, ["5195", "MAILED1", "9193"]);
     }
 
     #[test]

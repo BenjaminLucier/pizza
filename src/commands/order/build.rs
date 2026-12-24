@@ -476,7 +476,7 @@ fn coupons(menu: &Menu, base: &Order, chosen: &[String]) -> Result<Option<Vec<St
         return Ok(None);
     }
     let choices: Vec<Choice<Coupon>> = list
-        .iter()
+        .into_iter()
         .map(|coupon| {
             let price = coupon.price.map(|p| p.to_string()).unwrap_or_default();
             let text = format!(
@@ -485,7 +485,7 @@ fn coupons(menu: &Menu, base: &Order, chosen: &[String]) -> Result<Option<Vec<St
                 price,
                 shorten(&coupon.name, COUPON_NAME)
             );
-            Choice((*coupon).clone(), text)
+            Choice(coupon, text)
         })
         .collect();
     let defaults: Vec<usize> = choices
