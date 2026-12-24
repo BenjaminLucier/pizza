@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.1.4](https://github.com/BenjaminLucier/pizza/compare/v0.1.3...v0.1.4) - 2026-12-24
+
+### Fixed
+
+- Keep what was typed as a card's expiry out of errors ([#16](https://github.com/BenjaminLucier/pizza/pull/16))
+- Fail when the chain drops the connection ([#17](https://github.com/BenjaminLucier/pizza/pull/17))
+- Say when a failed order may have gone through ([#18](https://github.com/BenjaminLucier/pizza/pull/18))
+- Refuse a price without a total ([#19](https://github.com/BenjaminLucier/pizza/pull/19))
+- Refuse negative and overflowing tips ([#20](https://github.com/BenjaminLucier/pizza/pull/20))
+- Refuse a topping given twice in different ways ([#21](https://github.com/BenjaminLucier/pizza/pull/21))
+- Read an apartment in an address ([#22](https://github.com/BenjaminLucier/pizza/pull/22))
+- Keep the address and country in the cart's command ([#23](https://github.com/BenjaminLucier/pizza/pull/23))
+- Keep coupons the menu doesn't list in the cart ([#24](https://github.com/BenjaminLucier/pizza/pull/24))
+- Go back to the cart when not leaving it ([#25](https://github.com/BenjaminLucier/pizza/pull/25))
+- Print each error once, without the phone number or address ([#26](https://github.com/BenjaminLucier/pizza/pull/26))
+- Warn when the config file asked for isn't there ([#29](https://github.com/BenjaminLucier/pizza/pull/29))
+- Refuse an expired card ([#30](https://github.com/BenjaminLucier/pizza/pull/30))
+- Refuse redirects to another server ([#31](https://github.com/BenjaminLucier/pizza/pull/31))
+- Warn that a cash tip isn't part of the order ([#32](https://github.com/BenjaminLucier/pizza/pull/32))
+
+### Documentation
+
+- Match the docs and just check to what they do ([#27](https://github.com/BenjaminLucier/pizza/pull/27))
+- Say that --json --place prints two documents ([#33](https://github.com/BenjaminLucier/pizza/pull/33))
+
 
 ## [0.1.3](https://github.com/BenjaminLucier/pizza/compare/v0.1.2...v0.1.3) - 2026-12-13
 
