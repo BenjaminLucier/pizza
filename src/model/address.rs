@@ -63,6 +63,28 @@ fn join<'a>(parts: impl IntoIterator<Item = &'a str>, separator: &str) -> String
         .join(separator)
 }
 
+/// The region and postal code of `CA 94105`.
+fn split_region(text: &str) -> (&str, &str) {
+    text.split_once(' ')
+        .map_or((text, ""), |(region, postal)| (region, postal.trim()))
+}
+
+/// Whether this is a region and a postal code (`CA 94105`), not a postal code alone (`M5V 3L9`).
+fn starts_with_region(text: &str) -> bool {
+    let (region, postal) = split_region(text);
+    region.len() == 2 && region.chars().all(|c| c.is_ascii_alphabetic()) && !postal.is_empty()
+}
+
+/// The `4B` of `Apt 4B`, `Suite 4B` or `#4B`; anything else as it is.
+fn unit_number(text: &str) -> &str {
+    let number = text.split_once(' ').and_then(|(kind, number)| {
+        ["apt", "apt.", "apartment", "ste", "ste.", "suite", "unit"]
+            .contains(&kind.to_ascii_lowercase().as_str())
+            .then_some(number.trim())
+    });
+    number.unwrap_or(text).trim_start_matches('#').trim()
+}
+
 impl fmt::Display for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let line1 = self.line1();
@@ -77,7 +99,8 @@ impl fmt::Display for Address {
 impl FromStr for Address {
     type Err = Error;
 
-    /// Reads `street, city, region postal`, `street, city, region, postal`, or a postal code.
+    /// Reads `street, city, region postal`, the same with a unit after the street,
+    /// `street, city, region, postal`, or a postal code.
     fn from_str(s: &str) -> Result<Self, Error> {
         let parts: Vec<&str> = s
             .split(',')
@@ -88,11 +111,15 @@ impl FromStr for Address {
             [postal] if !postal.contains(' ') || postal.len() <= 7 => {
                 Ok(Self::new("", "", "", *postal))
             }
+            [street, unit, city, region_postal] if starts_with_region(region_postal) => {
+                let (region, postal) = split_region(region_postal);
+                let mut address = Self::new(*street, *city, region, postal);
+                unit_number(unit).clone_into(&mut address.unit);
+                Ok(address)
+            }
             [street, city, region, postal] => Ok(Self::new(*street, *city, *region, *postal)),
             [street, city, region_postal] => {
-                let (region, postal) = region_postal
-                    .split_once(' ')
-                    .map_or((*region_postal, ""), |(r, p)| (r, p.trim()));
+                let (region, postal) = split_region(region_postal);
                 Ok(Self::new(*street, *city, region, postal))
             }
             _ => Err(Error::Invalid(format!(
@@ -125,6 +152,28 @@ mod tests {
         let canada: Address = "M5V 3L9".parse().unwrap();
         assert_eq!(canada.postal_code, "M5V 3L9");
         assert_eq!(canada.line1(), "");
+    }
+
+    #[test]
+    fn a_unit_between_the_street_and_the_city_is_not_the_city() {
+        for text in [
+            "222 2nd St, Apt 4B, San Francisco, CA 94105",
+            "222 2nd St, #4B, San Francisco, CA 94105",
+            "222 2nd St, 4B, San Francisco, CA 94105",
+        ] {
+            let a: Address = text.parse().unwrap();
+            assert_eq!(a.street, "222 2nd St", "{text}");
+            assert_eq!(a.unit, "4B", "{text}");
+            assert_eq!(a.city, "San Francisco", "{text}");
+            assert_eq!(a.line2(), "San Francisco, CA 94105", "{text}");
+        }
+        let canada: Address = "290 Bremner Blvd, Suite 12, Toronto, ON M5V 3L9"
+            .parse()
+            .unwrap();
+        assert_eq!((canada.unit.as_str(), canada.region.as_str()), ("12", "ON"));
+        assert_eq!(canada.postal_code, "M5V 3L9");
+        let no_unit: Address = "290 Bremner Blvd, Toronto, ON, M5V 3L9".parse().unwrap();
+        assert_eq!((no_unit.unit.as_str(), no_unit.region.as_str()), ("", "ON"));
     }
 
     #[test]
