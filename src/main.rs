@@ -70,11 +70,12 @@ async fn main() -> ExitCode {
 }
 
 async fn run(cli: Cli) -> Result<()> {
+    let named = cli.global.config.is_some();
     let config_path = Config::path(cli.global.config)?;
     if let Command::Config { action } = &cli.command {
-        return config_command(action.as_ref(), &config_path);
+        return config_command(action.as_ref(), &config_path, named);
     }
-    let config = Config::load(&config_path)?;
+    let config = load_config(&config_path, named)?;
     let chain = cli.global.chain.or(config.chain).unwrap_or_default();
     let country = cli.global.country.or(config.country).unwrap_or_default();
     let endpoints = Endpoints {
@@ -119,11 +120,24 @@ fn with_slash(mut url: Url) -> Url {
     url
 }
 
-fn config_command(action: Option<&ConfigAction>, path: &Path) -> Result<()> {
+/// The config file, or the empty config when there isn't one. A file that was `named`, with
+/// `--config` or `PIZZA_CONFIG`, should be there, so a missing one gets a warning.
+fn load_config(path: &Path, named: bool) -> Result<Config> {
+    let config = Config::load(path)?;
+    if named && config.is_none() {
+        output::warning(&format!(
+            "there's no config file at {}: going on without one",
+            path.display()
+        ))?;
+    }
+    Ok(config.unwrap_or_default())
+}
+
+fn config_command(action: Option<&ConfigAction>, path: &Path, named: bool) -> Result<()> {
     match action {
         None | Some(ConfigAction::Path) => writeln!(io::stdout(), "{}", path.display())?,
         Some(ConfigAction::Show) => {
-            let text = toml::to_string_pretty(&Config::load(path)?)?;
+            let text = toml::to_string_pretty(&load_config(path, named)?)?;
             write!(io::stdout(), "{text}")?;
         }
         Some(ConfigAction::Init) => {
