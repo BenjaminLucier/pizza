@@ -7,7 +7,7 @@
 
 use std::cell::RefCell;
 
-use super::run;
+use super::{left_out_tip, run};
 use crate::Ctx;
 use crate::chain::{Chain, ChainId, ChainInfo, Menus, Orders, Quote, Stores, Tracker};
 use crate::cli::{OrderArgs, Pay};
@@ -186,6 +186,27 @@ async fn now_skips_a_closed_store_and_later_takes_the_nearest() {
 async fn placing_sends_back_the_quote_that_was_priced() {
     let chain = FakeChain::default();
     run(&chain, &ctx(), args(true)).await.unwrap();
+    assert_eq!(*chain.placed.borrow(), [(42, Money::from_cents(1000))]);
+}
+
+#[test]
+fn a_tip_is_only_left_out_of_a_cash_order_with_a_warning() {
+    let tip = Some(Money::from_cents(500));
+    let warning = left_out_tip(Some(Pay::Cash), tip).unwrap();
+    assert!(warning.contains("5.00"), "{warning}");
+    assert!(warning.contains("at the door"), "{warning}");
+
+    assert_eq!(left_out_tip(Some(Pay::Cash), None), None);
+    assert_eq!(left_out_tip(Some(Pay::Cash), Some(Money::ZERO)), None);
+    assert_eq!(left_out_tip(Some(Pay::Card), tip), None);
+}
+
+#[tokio::test]
+async fn a_cash_order_with_a_tip_is_placed_without_it() {
+    let chain = FakeChain::default();
+    let mut args = args(true);
+    args.tip = Some(Money::from_cents(500));
+    run(&chain, &ctx(), args).await.unwrap();
     assert_eq!(*chain.placed.borrow(), [(42, Money::from_cents(1000))]);
 }
 
