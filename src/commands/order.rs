@@ -255,7 +255,8 @@ fn read_card(postal_code: &str) -> Result<Card> {
     let expiry = text("Expiry (MM/YY):", "")?;
     let cvv = hidden("Security code:")?;
     let postal = text("Billing postal code:", postal_code)?;
-    Ok(Card::new(&number, &expiry, &cvv, &postal)?)
+    let today = jiff::ZonedDateTime::now().date();
+    Ok(Card::new(&number, &expiry, &cvv, &postal, today)?)
 }
 
 /// A prompt's answer. Esc or Ctrl-C at a prompt stops the order rather than the program, so the
