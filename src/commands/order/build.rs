@@ -150,23 +150,24 @@ fn action(cart: &Cart, priced: bool) -> Result<Action> {
         .iter()
         .position(|a| *a == Action::CheckOut)
         .unwrap_or(0);
-    let prompt = Select::new("What next?", actions)
-        .with_starting_cursor(start)
-        .without_filtering()
-        .with_help_message("↑↓ to move, Enter to choose")
-        .with_render_config(theme::prompt());
-    // Esc here is the same as leaving, which a stray key shouldn't do to a full cart.
-    match answer(prompt.prompt())? {
-        Some(action) => Ok(action),
-        None if cart.items.is_empty() => Ok(Action::Quit),
-        None => {
-            let leave = Confirm::new("Leave without ordering?")
-                .with_default(false)
-                .with_render_config(theme::prompt());
-            Ok(match answer(leave.prompt())? {
-                Some(true) => Action::Quit,
-                _ => Action::Add,
-            })
+    loop {
+        let prompt = Select::new("What next?", actions.clone())
+            .with_starting_cursor(start)
+            .without_filtering()
+            .with_help_message("↑↓ to move, Enter to choose")
+            .with_render_config(theme::prompt());
+        if let Some(action) = answer(prompt.prompt())? {
+            return Ok(action);
+        }
+        // Esc here is the same as leaving, which a stray key shouldn't do to a full cart.
+        if cart.items.is_empty() {
+            return Ok(Action::Quit);
+        }
+        let leave = Confirm::new("Leave without ordering?")
+            .with_default(false)
+            .with_render_config(theme::prompt());
+        if answer(leave.prompt())? == Some(true) {
+            return Ok(Action::Quit);
         }
     }
 }
