@@ -200,6 +200,10 @@ pizza menu --store 7764 --json pepperoni | jq -r '.[0].code'
 pizza order --item 14SCREEN --json | jq -r .total
 ```
 
+`pizza order --json --place` prints two JSON documents, one after the other: the receipt, then the
+placed order. `jq -s` reads them as one array, with the order's ID at `.[1].order_id`. If placing it
+fails, only the receipt is there, and the exit code isn't 0.
+
 ## Paying by card
 
 `--pay card` asks for the card number, expiry, security code and billing postal code at prompts on
