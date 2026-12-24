@@ -12,7 +12,7 @@ use crate::Ctx;
 use crate::chain::{Chain, ChainId, ChainInfo, Menus, Orders, Quote, Stores, Tracker};
 use crate::cli::{OrderArgs, Pay};
 use crate::config::Config;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::model::{
     Address, Country, Menu, Money, Order, Payment, Placed, Receipt, ServiceMethod, Store,
     StoreSearch,
@@ -24,6 +24,8 @@ use crate::model::{
 struct FakeChain {
     priced: RefCell<Vec<Order>>,
     placed: RefCell<Vec<(u32, Money)>>,
+    /// What placing an order fails with, if it does.
+    refusal: RefCell<Option<Error>>,
     /// Whether the nearest store is closed, with an open one further away.
     closed_nearest: bool,
 }
@@ -94,6 +96,9 @@ impl Orders for FakeChain {
     }
 
     async fn place(&self, quote: &FakeQuote, payment: &Payment) -> Result<Placed> {
+        if let Some(error) = self.refusal.take() {
+            return Err(error);
+        }
         let total = payment.total(quote.receipt.total);
         self.placed.borrow_mut().push((quote.id, total));
         Ok(Placed {
@@ -182,6 +187,33 @@ async fn placing_sends_back_the_quote_that_was_priced() {
     let chain = FakeChain::default();
     run(&chain, &ctx(), args(true)).await.unwrap();
     assert_eq!(*chain.placed.borrow(), [(42, Money::from_cents(1000))]);
+}
+
+#[tokio::test]
+async fn a_failure_after_the_order_was_sent_says_it_may_have_gone_through() {
+    let failed_with = async |error| {
+        let chain = FakeChain::default();
+        chain.refusal.replace(Some(error));
+        let error = run(&chain, &ctx(), args(true)).await.unwrap_err();
+        format!("{error:#}")
+    };
+    let status = |status| Error::Status {
+        chain: "Fake Pizza",
+        status,
+        url: "https://example.com".into(),
+    };
+    let unknown = failed_with(status(502)).await;
+    assert!(unknown.contains("may have gone through"), "{unknown}");
+    assert!(unknown.contains("502"), "{unknown}");
+
+    let refused = Error::Rejected {
+        chain: "Fake Pizza",
+        codes: vec!["CardDeclined".into()],
+    };
+    for error in [refused, status(400)] {
+        let certain = failed_with(error).await;
+        assert!(!certain.contains("may have gone through"), "{certain}");
+    }
 }
 
 #[tokio::test]

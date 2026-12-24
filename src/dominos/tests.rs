@@ -355,6 +355,32 @@ async fn places_exactly_the_priced_order_with_a_card_and_tip() {
 }
 
 #[tokio::test]
+async fn an_answer_without_an_order_id_is_not_a_placed_order() {
+    let (server, dominos) = mock().await;
+    let mut priced = fixture("price-order.json");
+    for (key, value) in [
+        ("FirstName", "Ada"),
+        ("LastName", "Lovelace"),
+        ("Phone", "4155550100"),
+    ] {
+        priced["Order"][key] = value.into();
+    }
+    Mock::given(path("/power/price-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(priced))
+        .mount(&server)
+        .await;
+    Mock::given(path("/power/place-order"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .mount(&server)
+        .await;
+
+    let quote = dominos.price(&order(ada())).await.unwrap();
+    let error = dominos.place(&quote, &Payment::Cash).await.unwrap_err();
+    assert!(matches!(error, Error::Decode { .. }), "{error:?}");
+    assert!(error.may_have_ordered());
+}
+
+#[tokio::test]
 async fn will_not_place_without_a_name_and_phone() {
     let (server, dominos) = mock().await;
     mount_price(&server).await;

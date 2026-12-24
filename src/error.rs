@@ -56,5 +56,22 @@ pub(crate) enum Error {
     Unsupported(&'static str),
 }
 
+impl Error {
+    /// Whether an order being placed when this happened may have gone through all the same.
+    pub(crate) fn may_have_ordered(&self) -> bool {
+        match self {
+            Self::Http { source, .. } => !source.is_connect(),
+            Self::Status { status, .. } => *status >= 500,
+            Self::Decode { .. } => true,
+            Self::Rejected { .. }
+            | Self::StoreClosed { .. }
+            | Self::StoreUnreachable { .. }
+            | Self::Invalid(_)
+            | Self::NotFound(_)
+            | Self::Unsupported(_) => false,
+        }
+    }
+}
+
 /// Shorthand for results whose error is [`Error`].
 pub(crate) type Result<T, E = Error> = std::result::Result<T, E>;

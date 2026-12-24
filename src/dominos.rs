@@ -26,7 +26,7 @@ use crate::model::{
     Address, Country, Menu, Money, Order, Payment, Placed, Receipt, ServiceMethod, StoreSearch,
     Tracking, digits,
 };
-use wire::{StoreLocator, TrackerHit, WireAmounts, WireLine, WireMenu, WireTracking};
+use wire::{StoreLocator, TrackerHit, WireAmounts, WireLine, WireMenu, WirePlaced, WireTracking};
 
 const NAME: &str = "Domino's";
 
@@ -215,19 +215,17 @@ impl Orders for Dominos {
             .post("power/place-order", &serde_json::json!({ "Order": order }))
             .await?;
         wire::check_status(&body)?;
-        let placed = body.get("Order").unwrap_or(&Value::Null);
-        let text = |key| {
-            placed
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned()
-        };
+        let placed = body.get("Order").cloned().unwrap_or(Value::Null);
+        let placed: WirePlaced = self.http.decode(placed, "placed order")?;
         Ok(Placed {
-            order_id: text("OrderID"),
+            order_id: placed.order_id,
             total,
             currency: self.country.currency(),
-            estimated_wait_minutes: Some(text("EstimatedWaitMinutes")).filter(|w| !w.is_empty()),
+            estimated_wait_minutes: placed
+                .estimated_wait_minutes
+                .as_str()
+                .filter(|w| !w.is_empty())
+                .map(str::to_owned),
         })
     }
 }
