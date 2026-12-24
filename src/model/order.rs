@@ -170,7 +170,15 @@ impl FromStr for Item {
             if topping.is_empty() {
                 return Err(Error::Invalid(format!("a topping in {s:?} has no code")));
             }
-            toppings.insert(topping.to_owned(), (amount, portion));
+            let choice = (amount, portion);
+            if toppings
+                .insert(topping.to_owned(), choice)
+                .is_some_and(|earlier| earlier != choice)
+            {
+                return Err(Error::Invalid(format!(
+                    "{s:?} has topping {topping} twice: give it once, with one amount and portion"
+                )));
+            }
         }
         Ok(Self {
             code: code.to_owned(),
@@ -306,6 +314,16 @@ mod tests {
                 .contains("lots")
         );
         assert!("14SCREEN,P@middle".parse::<Item>().is_err());
+    }
+
+    #[test]
+    fn a_topping_given_twice_in_different_ways_is_refused() {
+        for text in ["14SCREEN,P@left,P@right", "14SCREEN,P=extra,P=light"] {
+            let error = text.parse::<Item>().unwrap_err();
+            assert!(error.to_string().contains("topping P twice"), "{error}");
+        }
+        let same: Item = "14SCREEN,P,P".parse().unwrap();
+        assert_eq!(same.to_string(), "14SCREEN,P");
     }
 
     #[test]
