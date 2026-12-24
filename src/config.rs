@@ -51,13 +51,13 @@ impl Config {
         Ok(strategy.config_dir().join("pizza").join("config.toml"))
     }
 
-    /// Reads the file, or the empty config when there isn't one.
-    pub(crate) fn load(path: &Path) -> Result<Self> {
+    /// Reads the file. `None` when there isn't one.
+    pub(crate) fn load(path: &Path) -> Result<Option<Self>> {
         match fs::read_to_string(path) {
-            Ok(text) => {
-                toml::from_str(&text).with_context(|| format!("reading {}", path.display()))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Ok(text) => toml::from_str(&text)
+                .map(Some)
+                .with_context(|| format!("reading {}", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
         }
     }

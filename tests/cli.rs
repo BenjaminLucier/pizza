@@ -3,6 +3,7 @@
 use std::process::Command;
 
 use assert_cmd::assert::OutputAssertExt;
+use predicates::prelude::*;
 use predicates::str::contains;
 use serde_json::Value;
 use wiremock::matchers::path;
@@ -207,6 +208,48 @@ async fn config_init_writes_a_template_once() {
         .assert()
         .failure()
         .stderr(contains("already exists"));
+}
+
+#[tokio::test]
+async fn a_config_file_that_was_named_but_is_not_there_gets_a_warning() {
+    let server = server().await;
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("typo.toml");
+    let named = || contains("warning: ").and(contains(missing.display().to_string()));
+
+    let mut from_env = pizza(&server, &missing);
+    from_env.args(["stores", "94105", "--json"]);
+    let output = run(from_env).await;
+    serde_json::from_slice::<Value>(&output.stdout).unwrap();
+    output.assert().success().stderr(named());
+
+    let mut from_flag = pizza(&server, &missing);
+    from_flag.env_remove("PIZZA_CONFIG");
+    from_flag.arg("--config").arg(&missing);
+    from_flag.args(["config", "show"]);
+    run(from_flag).await.assert().success().stderr(named());
+}
+
+#[tokio::test]
+async fn a_missing_config_file_is_only_warned_about_when_it_was_asked_for() {
+    let server = server().await;
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("config.toml");
+    let quiet = || contains("warning").not();
+
+    let mut default = pizza(&server, &missing);
+    default.env_remove("PIZZA_CONFIG");
+    for home in ["HOME", "XDG_CONFIG_HOME", "USERPROFILE", "APPDATA"] {
+        default.env(home, dir.path());
+    }
+    default.args(["stores", "94105"]);
+    run(default).await.assert().success().stderr(quiet());
+
+    for action in ["path", "init"] {
+        let mut command = pizza(&server, &missing);
+        command.args(["config", action]);
+        run(command).await.assert().success().stderr(quiet());
+    }
 }
 
 #[tokio::test]
