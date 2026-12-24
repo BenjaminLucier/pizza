@@ -1,10 +1,11 @@
-//! The errors a chain can return. Commands add context with `anyhow`.
+//! The errors a chain can return. Commands add context with `anyhow`, which prints each error's
+//! source after it.
 
 /// Something went wrong talking to a chain, or with what was asked of it.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Error {
     /// The request never got a usable HTTP response (DNS, TLS, timeout, connection reset).
-    #[error("couldn't reach {chain}: {source}")]
+    #[error("couldn't reach {chain}")]
     Http {
         chain: &'static str,
         source: reqwest::Error,
@@ -20,7 +21,7 @@ pub(crate) enum Error {
 
     /// The response wasn't what `pizza` expects. The APIs are unofficial, so this usually means
     /// the chain changed one.
-    #[error("{chain} sent a response pizza doesn't understand ({context}): {source}")]
+    #[error("{chain} sent a response pizza doesn't understand ({context})")]
     Decode {
         chain: &'static str,
         context: &'static str,

@@ -418,6 +418,38 @@ async fn the_tracker_cannot_send_requests_elsewhere() {
 }
 
 #[tokio::test]
+async fn errors_leave_out_what_was_looked_up() {
+    let (server, dominos) = mock().await;
+    Mock::given(path("/tracker/v2/orders"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    let refused = dominos.track("4155550100").await.unwrap_err();
+    assert!(matches!(refused, Error::Status { .. }), "{refused:?}");
+
+    let nobody = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let endpoints = Endpoints {
+        api: None,
+        tracker: Some(format!("http://{nobody}/").parse().unwrap()),
+    };
+    let unreachable = Dominos::new(Country::UnitedStates, &endpoints).unwrap();
+    let lost = unreachable.track("4155550100").await.unwrap_err();
+    assert!(matches!(lost, Error::Http { .. }), "{lost:?}");
+
+    for error in [refused, lost] {
+        let text = format!("{:#}", anyhow::Error::from(error));
+        assert!(!text.contains("4155550100"), "{text}");
+        assert!(
+            text.matches("error sending request").count() <= 1,
+            "said twice: {text}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn no_tracked_orders_is_not_found() {
     let (server, dominos) = mock().await;
     Mock::given(path("/tracker/v2/orders"))
