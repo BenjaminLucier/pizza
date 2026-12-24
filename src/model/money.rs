@@ -16,6 +16,9 @@ use crate::error::Error;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Money(i64);
 
+/// The largest amount read, in whole units, so amounts can be added without overflowing.
+const MAX_UNITS: i64 = 1_000_000_000_000;
+
 impl Money {
     pub(crate) const ZERO: Self = Self(0);
 
@@ -41,7 +44,12 @@ impl Money {
     }
 
     fn from_f64(value: f64) -> Option<Self> {
-        if !value.is_finite() || value.abs() > 1e12 {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "the limit is far below 2^52, so the conversion is exact"
+        )]
+        let max = MAX_UNITS as f64;
+        if !value.is_finite() || value.abs() > max {
             return None;
         }
         #[expect(
@@ -88,12 +96,13 @@ impl FromStr for Money {
             1 => fraction.parse::<i64>().map_err(|_| bad())? * 10,
             _ => fraction.parse().map_err(|_| bad())?,
         };
-        if whole < 0 || !fraction.chars().all(|c| c.is_ascii_digit()) {
+        if s.trim().starts_with('-') || !fraction.chars().all(|c| c.is_ascii_digit()) {
             return Err(bad());
         }
         whole
             .checked_mul(100)
             .and_then(|w| w.checked_add(cents))
+            .filter(|cents| *cents <= MAX_UNITS * 100)
             .map(Self)
             .ok_or_else(bad)
     }
@@ -182,6 +191,21 @@ mod tests {
             assert_eq!(text.parse::<Money>().unwrap().cents(), cents, "{text}");
         }
         for bad in ["", ".", "-1", "1.234", "abc", "1.x"] {
+            assert!(bad.parse::<Money>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_typed_amount_below_zero_is_refused_even_under_one() {
+        for bad in ["-0.50", "-0", "-0.01"] {
+            assert!(bad.parse::<Money>().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_typed_amount_is_small_enough_to_add_to_a_total() {
+        assert!("1000000000000".parse::<Money>().is_ok());
+        for bad in ["1000000000000.01", "92233720368547758.07"] {
             assert!(bad.parse::<Money>().is_err(), "{bad}");
         }
     }
