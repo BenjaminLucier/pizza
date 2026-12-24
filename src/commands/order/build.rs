@@ -130,7 +130,8 @@ async fn price<C: Chain>(chain: &C, cart: &Cart, base: &Order) -> Result<Option<
             Ok(Some(quote))
         }
         Err(error) => {
-            output::warning(&format!("the store can't price this cart: {error}"))?;
+            let error = anyhow::Error::from(error);
+            output::warning(&format!("the store can't price this cart: {error:#}"))?;
             Ok(None)
         }
     }

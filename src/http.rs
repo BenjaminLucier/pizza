@@ -39,23 +39,23 @@ impl Http {
         request: reqwest::RequestBuilder,
     ) -> Result<T> {
         let chain = self.chain;
-        let response = request
-            .send()
-            .await
-            .map_err(|source| Error::Http { chain, source })?;
+        // The query holds an address or a phone number, which people paste with the error.
+        let unreachable = |source: reqwest::Error| Error::Http {
+            chain,
+            source: source.without_url(),
+        };
+        let response = request.send().await.map_err(unreachable)?;
         let status = response.status();
         if !status.is_success() {
-            let url = response.url().to_string();
+            let mut url = response.url().clone();
+            url.set_query(None);
             return Err(Error::Status {
                 chain,
                 status: status.as_u16(),
-                url,
+                url: url.into(),
             });
         }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|source| Error::Http { chain, source })?;
+        let bytes = response.bytes().await.map_err(unreachable)?;
         serde_json::from_slice(&bytes).map_err(|source| Error::Decode {
             chain,
             context: "response",
