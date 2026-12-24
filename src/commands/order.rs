@@ -12,7 +12,7 @@ use inquire::{CustomType, InquireError, Password, PasswordDisplayMode, Select, T
 use crate::Ctx;
 use crate::chain::{Chain, Quote};
 use crate::cli::{OrderArgs, Pay};
-use crate::model::{Address, Card, Customer, Money, Order, Payment, ServiceMethod};
+use crate::model::{Address, Card, Customer, Money, Order, Payment, Placed, ServiceMethod};
 use crate::output;
 use crate::theme::{self, INFO, paint};
 
@@ -117,8 +117,17 @@ pub(crate) async fn run<C: Chain>(chain: &C, ctx: &Ctx, args: OrderArgs) -> Resu
         ))?;
     }
 
-    let placed = output::waiting("Placing the order", chain.place(&quote, &payment)).await?;
+    let placed = place(chain, &quote, &payment).await?;
     output::placed(ctx, &placed, &customer.phone)
+}
+
+/// Places the order, and says so when a failure leaves it unknown whether the chain took it.
+async fn place<C: Chain>(chain: &C, quote: &C::Quote, payment: &Payment) -> Result<Placed> {
+    match output::waiting("Placing the order", chain.place(quote, payment)).await {
+        Err(error) if error.may_have_ordered() => Err(error)
+            .context("the order may have gone through: check with the store before ordering again"),
+        placed => Ok(placed?),
+    }
 }
 
 /// The store to order from, the address it goes to, and how it's served: the store given or set

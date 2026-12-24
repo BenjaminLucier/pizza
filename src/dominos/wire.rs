@@ -365,6 +365,16 @@ impl From<WireLine> for ReceiptLine {
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub(super) struct WirePlaced {
+    #[serde(rename = "OrderID")]
+    pub(super) order_id: String,
+    /// Read leniently: an order that went through isn't a failure over its wait.
+    #[serde(default)]
+    pub(super) estimated_wait_minutes: Value,
+}
+
 /// Whether each coupon in a priced order applied. Domino's marks each `Fulfilled` or
 /// `Unfulfilled` (it lacks the items the coupon needs).
 pub(super) fn coupon_outcomes(order: &Value) -> Vec<CouponOutcome> {
